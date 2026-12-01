@@ -1151,7 +1151,7 @@ const raffleQ = {
     FROM raffle_draws d LEFT JOIN registrations r ON r.id = d.registration_id WHERE d.event_id = ? ORDER BY d.id`),
   draw: db.prepare('SELECT * FROM raffle_draws WHERE id = ? AND event_id = ?'),
   drawsOfPrize: db.prepare('SELECT COUNT(*) AS n FROM raffle_draws WHERE prize_id = ?'),
-  wonOfPrize: db.prepare("SELECT COUNT(*) AS n FROM raffle_draws WHERE prize_id = ? AND status != 'noshow'"),
+  wonOfPrize: db.prepare("SELECT COUNT(*) AS n FROM raffle_draws WHERE prize_id = ? AND status NOT IN ('noshow', 'waived')"),
   insertDraw: db.prepare('INSERT INTO raffle_draws (event_id, prize_id, registration_id, drawn_by) VALUES (?, ?, ?, ?)'),
   setStatus: db.prepare("UPDATE raffle_draws SET status = ?, claimed_at = CASE WHEN ? = 'claimed' THEN datetime('now') ELSE NULL END WHERE id = ?"),
 };
@@ -1164,7 +1164,7 @@ function raffleEligible(ev, prizeId) {
     LEFT JOIN raffle_entries e ON e.registration_id = reg.id
     WHERE reg.event_id = @e ${r.pool === 'checkedIn' ? 'AND reg.checked_in_at IS NOT NULL' : ''}
     ${staff ? 'AND IFNULL(e.entries, 1) > 0' : ''}
-    AND reg.id NOT IN (SELECT registration_id FROM raffle_draws WHERE event_id = @e AND (status = 'noshow' OR @once = 1 OR prize_id = @p))`)
+    AND reg.id NOT IN (SELECT registration_id FROM raffle_draws WHERE event_id = @e AND (status IN ('noshow', 'waived') OR @once = 1 OR prize_id = @p))`)
     .all({ e: ev.id, once: r.oncePerPerson ? 1 : 0, p: prizeId || 0 });
 }
 // A weighted pick: someone with 3 entries is three times as likely to win as someone with 1.
@@ -1185,8 +1185,10 @@ function raffleState(ev) {
   const prizes = raffleQ.prizes.all(ev.id).map((p) => {
     const mine = draws.filter((d) => d.prize_id === p.id);
     const out = (d) => ({ id: d.draw_id, ...raffleWho(ev, d), status: d.status, drawnAt: sqlTimeToIso(d.drawn_at), drawnBy: d.drawn_by, claimedAt: sqlTimeToIso(d.claimed_at), passCode: d.pass_code ? pretty(d.pass_code) : '' });
-    const winners = mine.filter((d) => d.status !== 'noshow').map(out);
-    return { id: p.id, name: p.name, quantity: p.quantity, drawn: winners.length, left: Math.max(0, p.quantity - winners.length), winners, noShows: mine.filter((d) => d.status === 'noshow').map(out) };
+    // A no-show or a waived prize goes back into the draw; that person isn't drawn again.
+    const released = (d) => d.status === 'noshow' || d.status === 'waived';
+    const winners = mine.filter((d) => !released(d)).map(out);
+    return { id: p.id, name: p.name, quantity: p.quantity, drawn: winners.length, left: Math.max(0, p.quantity - winners.length), winners, noShows: mine.filter(released).map(out) };
   });
   const pool = raffleEligible(ev, 0);
   const r = ev.config.raffle;
@@ -1546,8 +1548,8 @@ app.get('/api/e/:slug/guests', guestSearchLimiter, (req, res) => {
 function setDrawStatus(ev, drawId, status) {
   const d = raffleQ.draw.get(Number(drawId), ev.id);
   if (!d) throw Object.assign(new Error('That draw was not found.'), { status: 404 });
-  if (!['won', 'claimed', 'noshow'].includes(status)) throw Object.assign(new Error('Choose won, claimed or no-show.'), { status: 422 });
-  if (d.status === 'noshow' && status !== 'noshow') {
+  if (!['won', 'claimed', 'noshow', 'waived'].includes(status)) throw Object.assign(new Error('Choose won, claimed, waived or no-show.'), { status: 422 });
+  if ((d.status === 'noshow' || d.status === 'waived') && status !== 'noshow' && status !== 'waived') {
     // putting a no-show back counts against the prize again
     const prize = raffleQ.prize.get(d.prize_id, ev.id);
     if (prize && raffleQ.wonOfPrize.get(prize.id).n >= prize.quantity) throw Object.assign(new Error('All of this prize have been given to others since. Add one more to the prize first.'), { status: 409 });
@@ -1595,7 +1597,7 @@ app.post('/api/e/:slug/raffle/draws/:did', staffPinLimiter, (req, res) => {
   const ev = raffleAccess(req, res);
   if (!ev) return;
   const status = String((req.body || {}).status || '');
-  if (!['noshow', 'claimed', 'won'].includes(status)) return res.status(422).json({ message: 'Choose claimed or no-show.' });
+  if (!['noshow', 'waived', 'claimed', 'won'].includes(status)) return res.status(422).json({ message: 'Choose claimed, waived or no-show.' });
   try { setDrawStatus(ev, req.params.did, status); } catch (err) { return res.status(err.status || 500).json({ message: err.message }); }
   res.json(rafflePublicState(ev));
 });
@@ -1772,7 +1774,7 @@ async function buildWorkbook(ev, rows) {
     const prizeName = new Map(raffleQ.prizes.all(ev.id).map((p) => [p.id, p.name]));
     const byId = new Map(rows.map((r) => [r.id, r]));
     const list = draws.map((d) => byId.get(d.id) || {});
-    const STATUS = { won: 'Won', claimed: 'Prize claimed', noshow: 'No-show (redrawn)' };
+    const STATUS = { won: 'Won', claimed: 'Prize claimed', noshow: 'No-show (redrawn)', waived: 'Waived (redrawn)' };
     const entryOf = new Map(db.prepare('SELECT registration_id, entries FROM raffle_entries WHERE event_id = ?').all(ev.id).map((e) => [e.registration_id, e.entries]));
     addSheet('Raffle winners', 'Raffle Winners', list, [
       { label: 'Drawn at', width: 17, get: (r, i) => local(draws[i].drawn_at) },
