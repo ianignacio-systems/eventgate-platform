@@ -1009,6 +1009,15 @@
   });
 
   // ------------------------------------------------------------ shared with admin-settings.js
+  // The tabs sit just under the top bar, whose height changes when it wraps on narrow screens.
+  (() => {
+    const bar = document.querySelector('#appView .topbar');
+    if (!bar) return;
+    const set = () => document.documentElement.style.setProperty('--topbar-h', `${bar.offsetHeight}px`);
+    set();
+    if (window.ResizeObserver) new ResizeObserver(set).observe(bar); else window.addEventListener('resize', set);
+  })();
+
   window.App = {
     $, esc, api, post, openDialog, go, nf,
     get me() { return me; },

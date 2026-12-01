@@ -77,6 +77,12 @@
   .wrap { max-width: 1320px; margin: 0 auto; padding: 0 16px 48px; }
   @media (min-width: 720px) { .wrap { padding: 0 28px 64px; } }
   .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 0; border-bottom: 1.5px solid var(--line); margin-bottom: 24px; }
+  /* The top bar, and an event's tabs, stay in view while scrolling. The background reaches the window's edges. */
+  .topbar { position: sticky; top: 0; z-index: 20; background: var(--bg); box-shadow: 0 0 0 100vmax var(--bg); clip-path: inset(0 -100vmax); }
+  #evTabs { position: sticky; top: var(--topbar-h, 64px); z-index: 19; background: var(--bg); box-shadow: 0 0 0 100vmax var(--bg); clip-path: inset(0 -100vmax); }
+  html { scroll-padding-top: calc(var(--topbar-h, 64px) + 60px); }
+  /* On phones the top bar wraps to several lines, so only the event tabs stay in view. */
+  @media (max-width: 700px) { .topbar { position: static; } #evTabs { top: 0; } html { scroll-padding-top: 60px; } }
   .topbar .brand { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
   .topbar .brand b { font: 800 1.05rem var(--display); letter-spacing: -.01em; }
   .mainnav { display: flex; gap: 4px; }
@@ -271,7 +277,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chips button { font: 600 .8rem ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; cursor: pointer; }
 
-  .preview-pane { position: sticky; top: 12px; background: var(--surface); border-radius: 16px; padding: 14px; min-width: 0; }
+  .preview-pane { position: sticky; top: calc(var(--topbar-h, 64px) + 62px); background: var(--surface); border-radius: 16px; padding: 14px; min-width: 0; }
   .preview-pane .ptabs { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
   .frame-box { position: relative; width: 100%; overflow: hidden; border-radius: 10px; border: 1px solid var(--grid); background: var(--bg); }
   .frame-box iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; }
