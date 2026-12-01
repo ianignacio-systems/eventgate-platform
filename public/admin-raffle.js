@@ -11,7 +11,7 @@
   let entQuery = '';
 
   const base = () => `/api/admin/events/${ev.id}/raffle`;
-  const STATUS = { won: ['Won', 'in'], claimed: ['Prize claimed', 'in'], noshow: ['No-show (redrawn)', 'off'] };
+  const STATUS = { won: ['Won', 'in'], claimed: ['Prize claimed', 'in'], noshow: ['No-show (redrawn)', 'off'], waived: ['Waived (redrawn)', 'off'] };
   const fmtTime = (iso) => (iso ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso)) : '');
 
   async function open(e) {
@@ -78,7 +78,7 @@
           <tbody>${st.prizes.length ? st.prizes.map((p, i) => `<tr data-pid="${p.id}">
             <td><div class="order" style="display:flex;gap:4px"><button class="btn btn-quiet btn-sm" type="button" data-move="-1" aria-label="Move ${esc(p.name)} up"${i === 0 ? ' disabled' : ''}>↑</button><button class="btn btn-quiet btn-sm" type="button" data-move="1" aria-label="Move ${esc(p.name)} down"${i === st.prizes.length - 1 ? ' disabled' : ''}>↓</button></div></td>
             <td><b>${esc(p.name)}</b></td><td class="num">${A.nf.format(p.quantity)}</td>
-            <td class="num">${A.nf.format(p.drawn)} of ${A.nf.format(p.quantity)}${p.noShows.length ? `<span class="small">${p.noShows.length} no-show</span>` : ''}</td>
+            <td class="num">${A.nf.format(p.drawn)} of ${A.nf.format(p.quantity)}${p.noShows.length ? `<span class="small">${[['noshow', 'no-show'], ['waived', 'waived']].map(([k, l]) => [p.noShows.filter((w) => w.status === k).length, l]).filter(([n]) => n).map(([n, l]) => `${n} ${l}`).join(', ')}</span>` : ''}</td>
             <td><div class="row-actions"><button class="btn btn-quiet btn-sm" type="button" data-pact="edit">Edit…</button>${p.drawn || p.noShows.length ? '' : '<button class="btn btn-quiet btn-sm btn-danger-text" type="button" data-pact="delete">Remove</button>'}</div></td></tr>`).join('')
             : '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:22px">No prizes yet. Add the first one below.</td></tr>'}</tbody>
         </table></div>
@@ -98,7 +98,7 @@
             <td>${esc(w.prize)}</td><td><b>${esc(w.name)}</b>${w.detail ? `<span class="small">${esc(w.detail)}</span>` : ''}${w.passCode ? `<span class="small">Pass ${esc(w.passCode)}</span>` : ''}</td>
             <td class="num">${esc(fmtTime(w.drawnAt))}<span class="small">${esc(w.drawnBy)}</span></td>
             <td><span class="badge ${STATUS[w.status][1]}">${STATUS[w.status][0]}</span></td>
-            <td><div class="row-actions">${w.status === 'won' ? '<button class="btn btn-quiet btn-sm" type="button" data-status="claimed">Mark claimed</button><button class="btn btn-quiet btn-sm" type="button" data-status="noshow">Mark no-show</button>'
+            <td><div class="row-actions">${w.status === 'won' ? '<button class="btn btn-quiet btn-sm" type="button" data-status="claimed">Mark claimed</button><button class="btn btn-quiet btn-sm" type="button" data-status="noshow">Mark no-show</button><button class="btn btn-quiet btn-sm" type="button" data-status="waived">Mark waived</button>'
               : w.status === 'claimed' ? '<button class="btn btn-quiet btn-sm" type="button" data-status="won">Undo claimed</button>'
               : '<button class="btn btn-quiet btn-sm" type="button" data-status="won">Restore as winner</button>'}</div></td></tr>`).join('')
             : '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:22px">No draws yet.</td></tr>'}</tbody>

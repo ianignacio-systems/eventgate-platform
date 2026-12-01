@@ -66,6 +66,22 @@
   .reel.spinning .nm { color: var(--muted); }
   .reel.won .nm { color: var(--ink); animation: pop .5s ease-out; text-shadow: 0 0 28px color-mix(in srgb, var(--primary) 70%, transparent); }
   @keyframes pop { 0% { transform: scale(.85); } 60% { transform: scale(1.07); } 100% { transform: scale(1); } }
+  /* Roulette: a vertical reel of names that races, slows and lands in the centre band. */
+  .wheel { --row: clamp(54px, 8.2vh, 96px); position: relative; width: min(100%, 1000px); height: calc(var(--row) * 5); overflow: hidden; margin: clamp(16px, 3vh, 36px) 0;
+    -webkit-mask-image: linear-gradient(transparent, #000 26%, #000 74%, transparent); mask-image: linear-gradient(transparent, #000 26%, #000 74%, transparent); }
+  .wheel .strip { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+  .wheel .strip div { height: var(--row); display: flex; align-items: center; justify-content: center; padding: 0 56px; font: 800 calc(var(--row) * .5)/1 var(--display); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .3s, transform .3s; }
+  .wheel.fast .strip { filter: blur(1.6px); }
+  .wheel .band { position: absolute; left: 0; right: 0; top: calc(var(--row) * 2); height: var(--row); border-top: 2px solid var(--primary); border-bottom: 2px solid var(--primary);
+    background: color-mix(in srgb, var(--primary) 16%, transparent); box-shadow: 0 0 46px color-mix(in srgb, var(--primary) 40%, transparent); pointer-events: none; z-index: 1; }
+  .wheel .band::before, .wheel .band::after { content: ''; position: absolute; top: 50%; transform: translateY(-50%); border: calc(var(--row) * .22) solid transparent; }
+  .wheel .band::before { left: 8px; border-left-color: var(--primary); }
+  .wheel .band::after { right: 8px; border-right-color: var(--primary); }
+  .wheel.landed .band { animation: bandflash .45s ease-out 3; }
+  .wheel .strip div.hit { color: var(--ink); transform: scale(1.14); text-shadow: 0 0 26px color-mix(in srgb, var(--primary) 80%, transparent); }
+  @keyframes bandflash { 0% { background: color-mix(in srgb, var(--primary) 60%, transparent); } 100% { background: color-mix(in srgb, var(--primary) 16%, transparent); } }
+  .draw.spinning::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, color-mix(in srgb, var(--primary) 18%, transparent), transparent 65%); animation: glow 1.2s ease-in-out infinite alternate; }
+  @keyframes glow { from { opacity: .35; } to { opacity: 1; } }
   .actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
   .big { min-height: 64px; padding: 1rem 2.2rem; font-size: 1.3rem; border-radius: 16px; }
   .msg { color: var(--muted); margin: 16px 0 0; min-height: 1.4em; }
@@ -102,6 +118,7 @@
   <header>
     <div class="logos" id="logos"></div>
     <div class="title"><b id="evName"></b><span id="evDate"></span></div>
+    <button class="btn" type="button" id="soundBtn" aria-pressed="true">Sound: on</button>
     <button class="btn" type="button" id="fsBtn" title="Full screen (F)">Full screen</button>
   </header>
   <div class="main">
@@ -110,10 +127,12 @@
       <p class="kicker" id="kicker">Now drawing</p>
       <h1 class="prize-name" id="prizeName"></h1>
       <p class="left" id="prizeLeft"></p>
+      <div class="wheel" id="wheel" hidden aria-hidden="true"><div class="band"></div><div class="strip" id="strip"></div></div>
       <div class="reel" id="reel"><div class="nm" id="reelName">Ready</div><div class="dt" id="reelDetail"></div></div>
       <div class="actions">
         <button class="btn btn-primary big" type="button" id="drawBtn">Draw a winner</button>
         <button class="btn big" type="button" id="noshowBtn" hidden>Not here? Redraw</button>
+        <button class="btn big" type="button" id="waiveBtn" hidden>Waived</button>
         <button class="btn big" type="button" id="claimBtn" hidden>Prize claimed</button>
         <button class="btn big" type="button" id="nextBtn" hidden>Next prize →</button>
       </div>
@@ -191,8 +210,10 @@
     $('winList').innerHTML = p.winners.map((w) => `<li class="${w.status === 'claimed' ? 'claimed' : ''}"><b>${esc(w.name)}</b>${w.detail ? `<span>${esc(w.detail)}</span>` : ''}</li>`).join('');
     const next = st.prizes.find((x) => x.left > 0 && x.id !== p.id);
     $('nextBtn').hidden = busy || p.left > 0 || !next;
-    const isLast = last && last.prizeId === p.id && p.winners.some((w) => w.id === last.id && w.status !== 'noshow');
-    $('noshowBtn').hidden = busy || !isLast || !st.mustBePresent; // absent winners keep the prize when the event allows it
+    const isLast = last && last.prizeId === p.id && p.winners.some((w) => w.id === last.id && w.status !== 'noshow' && w.status !== 'waived');
+    const claimed = isLast && (p.winners.find((w) => w.id === last.id) || {}).status === 'claimed';
+    $('noshowBtn').hidden = busy || !isLast || !st.mustBePresent || claimed; // absent winners keep the prize when the event allows it; a claimed prize can't be redrawn
+    $('waiveBtn').hidden = busy || !isLast || (p.winners.find((w) => w.id === last.id) || {}).status === 'claimed';
     $('claimBtn').hidden = busy || !isLast || (p.winners.find((w) => w.id === last.id) || {}).status === 'claimed';
     if (!busy && !last) $('msg').innerHTML = p.left ? (st.eligible ? 'Press <b>Space</b> to draw.' : 'No one is left who can win.') : (next ? 'This prize is done. Choose the next prize.' : 'All prizes have been drawn. Congratulations to the winners!');
   }
@@ -211,24 +232,82 @@
     renderAll();
   });
 
-  // The winner is chosen by the server first; the names that flash past are only for show.
+  // ---- sound: a clicker as each name passes, and a short fanfare for the winner (Web Audio, no files)
+  let soundOn = true, ac = null;
+  try { soundOn = localStorage.getItem('raffleSound') !== 'off'; } catch {}
+  const syncSound = () => { $('soundBtn').textContent = `Sound: ${soundOn ? 'on' : 'off'}`; $('soundBtn').setAttribute('aria-pressed', String(soundOn)); };
+  syncSound();
+  $('soundBtn').addEventListener('click', () => { soundOn = !soundOn; try { localStorage.setItem('raffleSound', soundOn ? 'on' : 'off'); } catch {} syncSound(); });
+  function audio() {
+    if (!soundOn) return null;
+    try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; } catch { return null; }
+  }
+  function tone(freq, start, dur, type = 'square', vol = 0.05) {
+    const a = audio(); if (!a) return;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, a.currentTime + start);
+    g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + start + dur);
+    o.connect(g); g.connect(a.destination);
+    o.start(a.currentTime + start); o.stop(a.currentTime + start + dur + 0.02);
+  }
+  const tick = (slow) => tone(slow ? 1100 : 1500, 0, 0.035, 'square', slow ? 0.07 : 0.035);
+  const fanfare = () => { [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => tone(f, k * 0.12, k === 3 ? 0.7 : 0.18, 'triangle', 0.12)); };
+
+  // The winner is chosen by the server first; the reel only shows it landing.
+  // About 7 seconds: speeds up, races past names, then slows right down so the last names creep past the band.
+  const SPIN_SECONDS = 7;
   function spin(reel, winner) {
     return new Promise((resolve) => {
-      const box = $('reel');
       if (reduceMotion || !reel.length) return resolve();
-      box.className = 'reel spinning';
-      $('reelDetail').textContent = '';
-      const names = [];
-      while (names.length < 20) names.push(...reel);
-      const seq = names.slice(0, 20); // about 3.5 seconds, slowing down towards the end
-      let i = 0, delay = 50;
-      const tick = () => {
-        if (i >= seq.length) return resolve();
-        $('reelName').textContent = seq[i++];
-        delay = Math.min(delay * 1.14, 300);
-        setTimeout(tick, delay);
+      const wheel = $('wheel'), strip = $('strip'), stage = document.querySelector('.draw');
+      // The names: other people in random order, never the same name twice in a row, with the winner 3rd from the end.
+      const N = 80, seq = [];
+      const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      let bag = [];
+      while (seq.length < N) {
+        if (!bag.length) bag = shuffle(reel.slice());
+        const n = bag.pop();
+        if (n !== seq[seq.length - 1] || reel.length === 1) seq.push(n);
+      }
+      const winAt = N - 3;
+      seq[winAt] = winner.name;
+      strip.innerHTML = seq.map((n) => `<div>${esc(n)}</div>`).join('');
+      $('reel').hidden = true; wheel.hidden = false; wheel.className = 'wheel'; stage.classList.add('spinning');
+      const rowH = strip.firstElementChild.getBoundingClientRect().height;
+      const D = winAt - 2; // the band is the 3rd row of the window
+      // Speed: ramp up, cruise, then a long slow-down. Turned into distance by adding it up.
+      const T = SPIN_SECONDS, a = 0.6, b = 2.8, steps = 700, cum = [0];
+      const v = (t) => (t < a ? t / a : t < b ? 1 : Math.pow(1 - (t - b) / (T - b), 2.3));
+      for (let k = 1; k <= steps; k++) cum.push(cum[k - 1] + v((k / steps) * T));
+      const total = cum[steps];
+      const at = (t) => { const x = Math.min(1, t / T) * steps, k = Math.floor(x); return D * ((cum[k] + (cum[Math.min(k + 1, steps)] - cum[k]) * (x - k)) / total); };
+      const place = (pos) => { strip.style.transform = `translateY(${-pos * rowH}px)`; };
+      let t0 = null, lastRow = -1, lastPos = 0;
+      const frame = (now) => {
+        if (t0 === null) t0 = now;
+        const t = (now - t0) / 1000;
+        const pos = at(t);
+        place(pos);
+        const speed = (pos - lastPos) * 60; lastPos = pos;
+        wheel.classList.toggle('fast', speed > 9);
+        const row = Math.floor(pos + 0.5);
+        if (row !== lastRow) { lastRow = row; tick(t > b + 1.5); }
+        if (t < T) return requestAnimationFrame(frame);
+        // A small bounce as it settles on the winner.
+        const s0 = performance.now();
+        const settle = (n2) => {
+          const u = Math.min(1, (n2 - s0) / 450);
+          place(D + 0.2 * Math.sin(Math.PI * u) * (1 - u));
+          if (u < 1) return requestAnimationFrame(settle);
+          wheel.classList.remove('fast'); wheel.classList.add('landed');
+          strip.children[winAt].classList.add('hit');
+          fanfare();
+          setTimeout(() => { wheel.hidden = true; $('reel').hidden = false; stage.classList.remove('spinning'); resolve(); }, 1300);
+        };
+        requestAnimationFrame(settle);
       };
-      tick();
+      requestAnimationFrame(frame);
     });
   }
   function confetti() {
@@ -263,6 +342,7 @@
       last = out.draw;
       $('msg').textContent = st.mustBePresent ? 'If the winner isn’t here, press “Not here? Redraw”.' : 'Winners who aren’t here can claim their prize later.';
     } catch (err) {
+      $('wheel').hidden = true; $('reel').hidden = false; document.querySelector('.draw').classList.remove('spinning');
       $('reel').className = 'reel';
       $('msg').textContent = err.message;
       if (err.status === 401) { busy = false; return load(); }
@@ -276,12 +356,13 @@
     busy = true;
     try { st = await call(`/draws/${last.id}`, { status }); } catch (err) { $('msg').textContent = err.message; }
     busy = false;
-    if (status === 'noshow') { const missed = last.name; last = null; $('reel').className = 'reel'; $('reelName').textContent = 'Redrawing…'; $('reelDetail').textContent = `${missed} wasn’t here`; renderAll(); return draw(); }
+    if (status === 'noshow' || status === 'waived') { const missed = last.name; last = null; $('reel').className = 'reel'; $('reelName').textContent = 'Redrawing…'; $('reelDetail').textContent = status === 'waived' ? `${missed} waived the prize` : `${missed} wasn’t here`; renderAll(); return draw(); }
     $('msg').textContent = 'Prize marked as claimed.';
     renderAll();
   }
   $('drawBtn').addEventListener('click', draw);
   $('noshowBtn').addEventListener('click', () => setStatus('noshow'));
+  $('waiveBtn').addEventListener('click', () => setStatus('waived'));
   $('claimBtn').addEventListener('click', () => setStatus('claimed'));
   const fullscreen = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
   $('fsBtn').addEventListener('click', fullscreen);
