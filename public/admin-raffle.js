@@ -64,8 +64,8 @@
       ${st.enabled ? `
       <section class="card stack">
         <h3>Draw screen</h3>
-        <p class="sub" style="margin:0">Open it on the laptop connected to the projector. You can sign in there as an administrator, or enter the raffle PIN, so the emcee doesn’t need an admin account.</p>
-        <div class="pw-row" style="flex-wrap:wrap"><a class="btn btn-primary" href="/${esc(st.slug)}/raffle" target="_blank" rel="noopener">Open draw screen</a>
+        <p class="sub" style="margin:0">The emcee draws on the draw screen. You can sign in there as an administrator, or enter the raffle PIN, so the emcee doesn’t need an admin account. For the crowd, open the audience screen (${esc(location.host)}/${esc(st.slug)}/screen, same PIN) on the projector: it shows only a prize wheel and the winner, and follows the draw screen by itself.</p>
+        <div class="pw-row" style="flex-wrap:wrap"><a class="btn btn-primary" href="/${esc(st.slug)}/raffle" target="_blank" rel="noopener">Open draw screen</a><a class="btn" href="/${esc(st.slug)}/screen" target="_blank" rel="noopener">Open audience screen</a>
           <input type="text" readonly value="${esc(screenUrl)}" aria-label="Draw screen address" style="flex:1;min-width:200px;font:inherit;color:var(--ink);background:var(--surface-2);border:1.5px solid var(--line);border-radius:10px;padding:.55rem .7rem;min-height:44px"></div>
         <div class="field" style="margin:0"><label for="rPin">Raffle PIN</label><div class="pw-row"><input id="rPin" type="text" inputmode="numeric" maxlength="12" value="${esc(st.pin)}" style="max-width:180px"><button class="btn btn-quiet" type="button" id="rPinSave">Save PIN</button><button class="btn btn-quiet" type="button" id="rPinNew">New PIN</button></div>
           <p class="help">4 to 12 digits, separate from the check-in PIN. Change it after the event.</p><p class="err" id="rPinErr"></p></div>

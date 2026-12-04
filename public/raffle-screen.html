@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<meta name="robots" content="noindex">
+<title>Raffle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link id="fontLink" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700;900&display=swap">
+<style>
+  /* Audience screen: only the wheel, and the winner when drawn. It follows the draw screen; nothing here can draw. */
+  :root {
+    --bg: #0E0F12; --panel: #17191F; --line: #2A2D36; --ink: #F5F5F5; --muted: #A3A7B3;
+    --primary: #E00000; --on-primary: #FFFFFF;
+    --display: "Roboto", "Helvetica Neue", Arial, sans-serif; --body: "Roboto", "Helvetica Neue", Arial, sans-serif;
+    color-scheme: dark;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: radial-gradient(ellipse at center, #1A1C23 0%, var(--bg) 70%); color: var(--ink); font: 400 16px/1.45 var(--body); -webkit-font-smoothing: antialiased; overflow: hidden; }
+  button { font: inherit; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: .8rem 1.6rem; border-radius: 12px; border: 1.5px solid var(--primary); background: var(--primary); color: var(--on-primary); font-weight: 700; cursor: pointer; }
+  .center { min-height: 100%; display: grid; place-items: center; padding: 24px; }
+  .card { width: min(440px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 28px; }
+  .card h1 { font: 700 1.5rem/1.2 var(--display); margin: 0 0 6px; }
+  .card p { color: var(--muted); margin: 0 0 18px; }
+  .card label { display: block; font-weight: 700; margin-bottom: 6px; }
+  .card input { width: 100%; font: 700 1.4rem/1 var(--body); letter-spacing: .2em; color: var(--ink); background: var(--bg); border: 1.5px solid var(--line); border-radius: 12px; padding: .8rem 1rem; margin-bottom: 14px; }
+  .err { color: #FF8A80; min-height: 1.4em; margin: 10px 0 0 !important; }
+
+  .stage { height: 100%; display: grid; grid-template-rows: auto 1fr; cursor: none; }
+  header { display: flex; align-items: center; justify-content: center; gap: 22px; padding: 2.2vh 3vw 0; }
+  header .logos { display: flex; gap: 14px; }
+  header .logos img { height: 6vh; min-height: 40px; width: auto; max-width: 220px; object-fit: contain; background: #fff; border-radius: 10px; padding: 5px 10px; }
+  header b { font: 800 clamp(1.3rem, 2.6vw, 2.4rem)/1.15 var(--display); text-align: center; }
+  .arena { position: relative; display: grid; place-items: center; min-height: 0; }
+  .prize { position: absolute; top: 1.5vh; left: 0; right: 0; text-align: center; font: 800 clamp(1.2rem, 2.4vw, 2.2rem)/1.2 var(--display); color: var(--muted); transition: opacity .4s; padding: 0 4vw; }
+  .prize span { color: var(--ink); }
+  .wheelBox { --size: min(74vh, 88vw); position: relative; width: var(--size); height: var(--size); margin-top: 5vh; }
+  #wheel { width: 100%; height: 100%; border-radius: 50%; display: block; will-change: transform;
+    box-shadow: 0 0 0 calc(var(--size) * .018) #2B2E38, 0 0 0 calc(var(--size) * .026) var(--primary), 0 0 80px color-mix(in srgb, var(--primary) 45%, transparent); }
+  .hub { position: absolute; left: 50%; top: 50%; width: 20%; height: 20%; transform: translate(-50%, -50%); border-radius: 50%; background: #fff; display: grid; place-items: center; overflow: hidden;
+    box-shadow: 0 0 0 calc(var(--size) * .012) var(--primary), 0 6px 24px rgba(0,0,0,.5); }
+  .hub img { max-width: 78%; max-height: 78%; object-fit: contain; }
+  .hub b { color: var(--primary); font: 900 calc(var(--size) * .045)/1 var(--display); }
+  .pointer { position: absolute; left: 50%; top: calc(var(--size) * -.045); transform: translateX(-50%); width: 0; height: 0; z-index: 2;
+    border-left: calc(var(--size) * .045) solid transparent; border-right: calc(var(--size) * .045) solid transparent; border-top: calc(var(--size) * .09) solid #fff;
+    filter: drop-shadow(0 4px 8px rgba(0,0,0,.6)); transform-origin: 50% 0; }
+  .pointer.kick { animation: kick .09s ease-out; }
+  @keyframes kick { 50% { transform: translateX(-50%) rotate(-14deg); } }
+  .wheelBox.spinning::after { content: ''; position: absolute; inset: -6%; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, transparent 55%, color-mix(in srgb, var(--primary) 30%, transparent) 70%, transparent 75%); animation: glow 1s ease-in-out infinite alternate; }
+  @keyframes glow { from { opacity: .3; } to { opacity: 1; } }
+
+  /* The winner pops up over the wheel and stays until the next draw. */
+  .winner { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(8, 9, 12, .62); z-index: 5; padding: 4vw; }
+  .winner .box { text-align: center; background: var(--panel); border: 3px solid var(--primary); border-radius: 28px; padding: 5vh 6vw; max-width: 92vw;
+    box-shadow: 0 0 120px color-mix(in srgb, var(--primary) 55%, transparent); animation: pop .6s cubic-bezier(.2, 1.6, .4, 1); }
+  .winner .kick { font: 800 clamp(1rem, 2vw, 1.7rem)/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--primary); filter: brightness(1.4); margin: 0 0 2.4vh; }
+  .winner .nm { font: 900 clamp(2.8rem, 8vw, 8.5rem)/1.02 var(--display); letter-spacing: -.02em; margin: 0; overflow-wrap: break-word; text-shadow: 0 0 34px color-mix(in srgb, var(--primary) 60%, transparent); }
+  .winner .dt { color: var(--muted); font-size: clamp(1.1rem, 2.2vw, 2rem); margin: 1.6vh 0 0; }
+  .winner .pz { margin: 3.2vh 0 0; font: 700 clamp(1.1rem, 2.3vw, 2.1rem)/1.2 var(--display); }
+  .winner .pz span { color: var(--muted); font-weight: 400; }
+  .winner.gone .box { opacity: .5; transition: opacity .4s; }
+  .winner .note { margin: 2.4vh 0 0; font: 700 clamp(1rem, 2vw, 1.7rem)/1.2 var(--body); color: #FFD54F; }
+  @keyframes pop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  .confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 6; }
+  .confetti i { position: absolute; top: -20px; width: 12px; height: 18px; border-radius: 2px; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+  .offline { position: fixed; right: 14px; bottom: 10px; color: var(--muted); font-size: .85rem; opacity: .7; }
+</style>
+</head>
+<body>
+<div class="center" id="pinView" hidden>
+  <form class="card" id="pinForm" novalidate>
+    <h1>Raffle audience screen</h1>
+    <p>Enter the raffle PIN from the event’s Raffle tab, or sign in to the admin first.</p>
+    <label for="pin">Raffle PIN</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12">
+    <button class="btn" type="submit" style="width:100%">Open</button>
+    <p class="err" id="pinErr" role="alert"></p>
+  </form>
+</div>
+
+<div class="center" id="startView" hidden>
+  <div class="card">
+    <h1>Ready</h1>
+    <p>Put this window on the projector or TV, then click Start. The screen goes full screen and plays sound. It follows the draw screen by itself: draw winners there.</p>
+    <label style="display:flex;gap:10px;align-items:center;font-weight:400;margin:0 0 18px;cursor:pointer"><input type="checkbox" id="showDetail" style="width:22px;height:22px;margin:0;padding:0"> Show the winner’s company under the name</label>
+    <button class="btn" type="button" id="startBtn" style="width:100%">Start</button>
+  </div>
+</div>
+
+<div class="center" id="msgView" hidden><div class="card"><h1 id="msgTitle">Raffle</h1><p id="msgText"></p></div></div>
+
+<div class="stage" id="stage" hidden>
+  <header><div class="logos" id="logos"></div><b id="evName"></b></header>
+  <div class="arena">
+    <div class="prize" id="prize"></div>
+    <div class="wheelBox" id="wheelBox">
+      <div class="pointer" id="pointer"></div>
+      <canvas id="wheel"></canvas>
+      <div class="hub" id="hub"></div>
+    </div>
+  </div>
+</div>
+
+<div class="winner" id="winner" hidden><div class="box">
+  <p class="kick">Congratulations!</p>
+  <p class="nm" id="wName"></p>
+  <p class="dt" id="wDetail"></p>
+  <p class="pz" id="wPrize"></p>
+  <p class="note" id="wNote" hidden></p>
+</div></div>
+<div class="offline" id="offline" hidden>Reconnecting…</div>
+
+<script src="/shared.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = EG.esc;
+  const slug = decodeURIComponent(location.pathname.split('/')[1] || '');
+  const API = `/api/e/${encodeURIComponent(slug)}/raffle/live`;
+  const PIN_KEY = `eg_raffle_pin_${slug}`;
+  let pin = ''; try { pin = sessionStorage.getItem(PIN_KEY) || ''; } catch {}
+  let showDetail = false; try { showDetail = localStorage.getItem('raffleScreenDetail') === 'on'; } catch {}
+  let seen = undefined, shown = null, spinning = false, branded = false, started = false, timer = null;
+
+  function show(view) { for (const id of ['pinView', 'startView', 'msgView', 'stage']) $(id).hidden = id !== view; }
+  function message(title, text) { $('msgTitle').textContent = title; $('msgText').textContent = text; show('msgView'); }
+
+  async function fetchLive() {
+    const r = await fetch(API, { headers: pin ? { 'x-raffle-pin': pin } : {}, credentials: 'same-origin', cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.message || 'Something went wrong.'), { status: r.status, body: j });
+    return j;
+  }
+  function fail(err) {
+    clearTimeout(timer); timer = null;
+    if (err.status === 401) { show('pinView'); $('pinErr').textContent = pin ? err.message : ''; try { sessionStorage.removeItem(PIN_KEY); } catch {} pin = ''; $('pin').focus(); return true; }
+    if (err.body && err.body.disabled) { message('The raffle is off', err.message); return true; }
+    if (err.status === 404) { message('Event not found', 'Check the address of this screen.'); return true; }
+    return false;
+  }
+  async function open() {
+    try { const j = await fetchLive(); brand(j); seen = j.last ? j.last.id : null; if (started) { show('stage'); poll(); } else show('startView'); }
+    catch (err) { if (!fail(err)) message('Can’t reach the server', 'Check the connection, then refresh the page.'); }
+  }
+  $('pinForm').addEventListener('submit', (e) => { e.preventDefault(); pin = $('pin').value.trim(); try { sessionStorage.setItem(PIN_KEY, pin); } catch {} open(); });
+  $('startBtn').addEventListener('click', () => {
+    showDetail = $('showDetail').checked; try { localStorage.setItem('raffleScreenDetail', showDetail ? 'on' : 'off'); } catch {}
+    started = true; audio(); // a click lets the browser play sound
+    document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {});
+    show('stage'); drawWheel(blankNames()); poll();
+  });
+
+  // Checks for a new draw every second.
+  async function poll() {
+    clearTimeout(timer);
+    try {
+      const j = await fetchLive();
+      $('offline').hidden = true;
+      if (!spinning) handle(j.last);
+    } catch (err) { if (fail(err)) return; $('offline').hidden = false; }
+    timer = setTimeout(poll, 1000);
+  }
+  function handle(last) {
+    if (!last) { if (shown) { hideWinner(); shown = null; } seen = null; return; } // the raffle was reset
+    if (last.id !== seen) { seen = last.id; return run(last); }
+    if (shown && shown.id === last.id && (last.status === 'noshow' || last.status === 'waived') && $('wNote').hidden) {
+      $('wNote').textContent = last.status === 'waived' ? 'Prize waived. Drawing again…' : 'Not here. Drawing again…';
+      $('wNote').hidden = false; $('winner').classList.add('gone');
+    }
+  }
+
+  function brand(j) {
+    if (branded) return; branded = true;
+    const b = j.branding, r = document.documentElement.style;
+    r.setProperty('--primary', b.primary);
+    r.setProperty('--on-primary', EG.textOn(b.primary));
+    r.setProperty('--display', EG.fontStack(b.headingFont));
+    r.setProperty('--body', EG.fontStack(b.bodyFont));
+    const url = EG.googleFontsUrl([b.headingFont, b.bodyFont]);
+    if (url) $('fontLink').href = url.replace(':wght@400;700', ':wght@400;700;900');
+    $('logos').innerHTML = [b.logo, b.logo2].filter(Boolean).map((src) => `<img src="${esc(src)}" alt="">`).join('');
+    $('hub').innerHTML = b.logo ? `<img src="${esc(b.logo)}" alt="">` : '<b>WIN</b>';
+    $('evName').textContent = j.event.name;
+    document.title = `Raffle: ${j.event.name}`;
+  }
+
+  // ---- the wheel (canvas, turned with a CSS transform)
+  const SEGS = 24;
+  const blankNames = () => Array(SEGS).fill('');
+  function drawWheel(names) {
+    names0 = names;
+    const cv = $('wheel'), box = $('wheelBox').getBoundingClientRect();
+    const px = Math.round(box.width * Math.min(2, window.devicePixelRatio || 1));
+    cv.width = cv.height = px;
+    const c = cv.getContext('2d'), R = px / 2, seg = (Math.PI * 2) / SEGS;
+    const cs = getComputedStyle(document.documentElement);
+    const primary = cs.getPropertyValue('--primary').trim() || '#E00000';
+    const colors = [primary, '#1D2029', primary, '#F4F4F6'];
+    const font = cs.getPropertyValue('--display').trim();
+    c.translate(R, R);
+    names.forEach((name, i) => {
+      const a0 = -Math.PI / 2 + i * seg; // segment 0 starts at the top
+      c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R, a0, a0 + seg); c.closePath();
+      const bg = colors[i % 4]; c.fillStyle = bg; c.fill();
+      c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = px * 0.003; c.stroke();
+      if (!name) return;
+      c.save(); c.rotate(a0 + seg / 2);
+      c.fillStyle = EG.textOn(bg);
+      let size = Math.round(R * 0.072); c.font = `800 ${size}px ${font}`;
+      const room = R * 0.68; let t = name;
+      while (c.measureText(t).width > room && t.length > 3) t = t.slice(0, -2).trimEnd() + '…';
+      c.textAlign = 'right'; c.textBaseline = 'middle';
+      c.fillText(t, R * 0.93, 0);
+      c.restore();
+    });
+  }
+  let angle = 0, names0 = null; // degrees, where the wheel currently rests
+  const setAngle = (deg) => { $('wheel').style.transform = `rotate(${deg}deg)`; };
+
+  // ---- sound: a click per segment and a fanfare (Web Audio, no files)
+  let ac = null;
+  function audio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; } catch { return null; } }
+  function tone(freq, start, dur, type = 'square', vol = 0.05) {
+    const a = audio(); if (!a) return;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, a.currentTime + start);
+    g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + start + dur);
+    o.connect(g); g.connect(a.destination);
+    o.start(a.currentTime + start); o.stop(a.currentTime + start + dur + 0.02);
+  }
+  const tick = (slow) => tone(slow ? 1100 : 1500, 0, 0.035, 'square', slow ? 0.08 : 0.04);
+  const fanfare = () => { [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => tone(f, k * 0.12, k === 3 ? 0.8 : 0.18, 'triangle', 0.14)); };
+
+  // Same timing as the draw screen: about 7 seconds, fast, then a long slow-down onto the winner.
+  const SPIN_SECONDS = 7;
+  function run(d) {
+    spinning = true; hideWinner();
+    $('prize').innerHTML = `Now drawing: <span>${esc(d.prize)}</span>`;
+    // Fill the wheel: other names in random order, the winner on a random segment.
+    const pool = d.reel.length ? d.reel.slice() : [d.name];
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const names = Array.from({ length: SEGS }, (_, i) => pool[i % pool.length]);
+    const w = Math.floor(Math.random() * SEGS);
+    names[w] = d.name;
+    if (d.reel.length) for (const k of [(w + 1) % SEGS, (w + SEGS - 1) % SEGS]) if (names[k] === d.name) names[k] = pool.find((n) => n !== d.name) || names[k];
+    drawWheel(names);
+    const segDeg = 360 / SEGS;
+    angle = ((angle % 360) + 360) % 360; setAngle(angle);
+    const jitter = (Math.random() - 0.5) * segDeg * 0.6;
+    const target = 360 - (w + 0.5) * segDeg + jitter; // brings segment w under the pointer at the top
+    const total = 8 * 360 + ((target - angle) % 360 + 360) % 360;
+    const start = angle;
+    const T = SPIN_SECONDS, a = 0.6, b = 2.8, steps = 700, cum = [0];
+    const v = (t) => (t < a ? t / a : t < b ? 1 : Math.pow(1 - (t - b) / (T - b), 2.3));
+    for (let k = 1; k <= steps; k++) cum.push(cum[k - 1] + v((k / steps) * T));
+    const at = (t) => { const x = Math.min(1, t / T) * steps, k = Math.floor(x); return total * ((cum[k] + (cum[Math.min(k + 1, steps)] - cum[k]) * (x - k)) / cum[steps]); };
+    $('wheelBox').classList.add('spinning');
+    let t0 = null, lastSeg = Math.floor(start / segDeg);
+    const frame = (now) => {
+      if (t0 === null) t0 = now;
+      const t = (now - t0) / 1000, deg = start + at(t);
+      setAngle(deg);
+      const s = Math.floor(deg / segDeg);
+      if (s !== lastSeg) { lastSeg = s; tick(t > b + 1.5); const p = $('pointer'); p.classList.remove('kick'); void p.offsetWidth; p.classList.add('kick'); }
+      if (t < T) return requestAnimationFrame(frame);
+      angle = start + total; setAngle(angle);
+      $('wheelBox').classList.remove('spinning');
+      fanfare();
+      setTimeout(() => { showWinner(d); spinning = false; }, 900);
+    };
+    requestAnimationFrame(frame);
+  }
+  function showWinner(d) {
+    shown = d;
+    $('wName').textContent = d.name;
+    $('wDetail').textContent = showDetail ? d.detail || '' : ''; $('wDetail').hidden = !showDetail || !d.detail;
+    $('wPrize').innerHTML = `<span>wins</span> ${esc(d.prize)}`;
+    $('wNote').hidden = true; $('winner').classList.remove('gone');
+    $('winner').hidden = false;
+    confetti();
+  }
+  function hideWinner() { $('winner').hidden = true; }
+  function confetti() {
+    const box = document.createElement('div');
+    box.className = 'confetti';
+    const colors = [getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#E00000', '#FFFFFF', '#FFD54F', '#7BD88F', '#64B5F6'];
+    for (let k = 0; k < 140; k++) {
+      const i = document.createElement('i');
+      i.style.left = `${Math.random() * 100}%`;
+      i.style.background = colors[k % colors.length];
+      i.style.animationDuration = `${2.4 + Math.random() * 2.4}s`;
+      i.style.animationDelay = `${Math.random() * .8}s`;
+      box.appendChild(i);
+    }
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 6000);
+  }
+  window.addEventListener('resize', () => { if (!spinning && started) drawWheel(names0 || blankNames()); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'f' || e.key === 'F') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }
+  });
+  $('showDetail').checked = showDetail;
+  open();
+})();
+</script>
+</body>
+</html>
