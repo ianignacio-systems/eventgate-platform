@@ -1211,12 +1211,13 @@ function drawResponse(ev, result) {
   // Names that flash past on the screen before the winner lands (the winner is already chosen above).
   const others = result.pool.filter((r) => r.id !== result.pick.id);
   for (let i = others.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [others[i], others[j]] = [others[j], others[i]]; }
-  return {
-    draw: { id: result.id, prizeId: result.prize.id, prize: result.prize.name, ...raffleWho(ev, result.pick) },
-    reel: others.slice(0, 30).map((r) => raffleWho(ev, r).name),
-    state: raffleState(ev),
-  };
+  const draw = { id: result.id, prizeId: result.prize.id, prize: result.prize.name, ...raffleWho(ev, result.pick) };
+  const reel = others.slice(0, 30).map((r) => raffleWho(ev, r).name);
+  liveDraw.set(ev.id, { ...draw, reel }); // replayed on the audience screen
+  return { draw, reel, state: raffleState(ev) };
 }
+// The latest draw of each event, kept in memory for the audience screen (/<event>/screen).
+const liveDraw = new Map();
 const raffleChanged = (ev) => bus.emit('change', { type: 'raffle', eventId: ev.id });
 
 // ---- for event administrators (the Raffle tab)
@@ -1565,6 +1566,7 @@ app.post('/api/admin/events/:id/raffle/draws/:did', ...evOwner$, (req, res) => {
 app.post('/api/admin/events/:id/raffle/reset', ...evOwner$, (req, res) => {
   if (String((req.body || {}).confirm || '').trim().toUpperCase() !== 'RESET') return res.status(422).json({ message: 'Type RESET to confirm.' });
   db.prepare('DELETE FROM raffle_draws WHERE event_id = ?').run(req.ev.id);
+  liveDraw.delete(req.ev.id);
   raffleChanged(req.ev);
   res.json(raffleState(req.ev));
 });
@@ -1587,6 +1589,18 @@ function rafflePublicState(ev) {
   return { event: { name: ev.config.details.name, date: ev.config.details.date, slug: ev.slug }, branding: { primary: b.primary, secondary: b.secondary, headingFont: b.headingFont, bodyFont: b.bodyFont, logo: b.logo, logo2: b.logo2 }, ...raffleState(ev) };
 }
 app.get('/api/e/:slug/raffle', staffPinLimiter, (req, res) => { const ev = raffleAccess(req, res); if (ev) res.json(rafflePublicState(ev)); });
+// The audience screen: only the latest draw (to spin) and whether it still stands.
+app.get('/api/e/:slug/raffle/live', staffPinLimiter, (req, res) => {
+  const ev = raffleAccess(req, res);
+  if (!ev) return;
+  const b = ev.config.branding, d = liveDraw.get(ev.id);
+  const row = d && raffleQ.draw.get(d.id, ev.id);
+  res.set('cache-control', 'no-store').json({
+    event: { name: ev.config.details.name, date: ev.config.details.date },
+    branding: { primary: b.primary, secondary: b.secondary, headingFont: b.headingFont, bodyFont: b.bodyFont, logo: b.logo, logo2: b.logo2 },
+    last: row ? { ...d, status: row.status } : null,
+  });
+});
 app.post('/api/e/:slug/raffle/draw', staffPinLimiter, (req, res) => {
   const ev = raffleAccess(req, res);
   if (!ev) return;
@@ -1997,6 +2011,11 @@ app.get('/:slug/raffle', (req, res, next) => {
   const slug = req.params.slug.toLowerCase();
   if (RESERVED.has(slug)) return next();
   res.status(eventBySlug(slug) ? 200 : 404).sendFile(path.join(PUBLIC_DIR, 'raffle.html'));
+});
+app.get('/:slug/screen', (req, res, next) => {
+  const slug = req.params.slug.toLowerCase();
+  if (RESERVED.has(slug)) return next();
+  res.status(eventBySlug(slug) ? 200 : 404).sendFile(path.join(PUBLIC_DIR, 'raffle-screen.html'));
 });
 app.get('/:slug/checkin', (req, res, next) => {
   const slug = req.params.slug.toLowerCase();
