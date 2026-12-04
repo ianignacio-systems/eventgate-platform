@@ -40,20 +40,7 @@
   .arena { position: relative; display: grid; place-items: center; min-height: 0; }
   .prize { position: absolute; top: 1.5vh; left: 0; right: 0; text-align: center; font: 800 clamp(1.2rem, 2.4vw, 2.2rem)/1.2 var(--display); color: var(--muted); transition: opacity .4s; padding: 0 4vw; }
   .prize span { color: var(--ink); }
-  .wheelBox { --size: min(74vh, 88vw); position: relative; width: var(--size); height: var(--size); margin-top: 5vh; }
-  #wheel { width: 100%; height: 100%; border-radius: 50%; display: block; will-change: transform;
-    box-shadow: 0 0 0 calc(var(--size) * .018) #2B2E38, 0 0 0 calc(var(--size) * .026) var(--primary), 0 0 80px color-mix(in srgb, var(--primary) 45%, transparent); }
-  .hub { position: absolute; left: 50%; top: 50%; width: 20%; height: 20%; transform: translate(-50%, -50%); border-radius: 50%; background: #fff; display: grid; place-items: center; overflow: hidden;
-    box-shadow: 0 0 0 calc(var(--size) * .012) var(--primary), 0 6px 24px rgba(0,0,0,.5); }
-  .hub img { max-width: 78%; max-height: 78%; object-fit: contain; }
-  .hub b { color: var(--primary); font: 900 calc(var(--size) * .045)/1 var(--display); }
-  .pointer { position: absolute; left: 50%; top: calc(var(--size) * -.045); transform: translateX(-50%); width: 0; height: 0; z-index: 2;
-    border-left: calc(var(--size) * .045) solid transparent; border-right: calc(var(--size) * .045) solid transparent; border-top: calc(var(--size) * .09) solid #fff;
-    filter: drop-shadow(0 4px 8px rgba(0,0,0,.6)); transform-origin: 50% 0; }
-  .pointer.kick { animation: kick .09s ease-out; }
-  @keyframes kick { 50% { transform: translateX(-50%) rotate(-14deg); } }
-  .wheelBox.spinning::after { content: ''; position: absolute; inset: -6%; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, transparent 55%, color-mix(in srgb, var(--primary) 30%, transparent) 70%, transparent 75%); animation: glow 1s ease-in-out infinite alternate; }
-  @keyframes glow { from { opacity: .3; } to { opacity: 1; } }
+  .wheelBox { --size: min(74vh, 88vw); margin-top: 5vh; }
 
   /* The winner pops up over the wheel and stays until the next draw. */
   .winner { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(8, 9, 12, .62); z-index: 5; padding: 4vw; }
@@ -100,11 +87,7 @@
   <header><div class="logos" id="logos"></div><b id="evName"></b></header>
   <div class="arena">
     <div class="prize" id="prize"></div>
-    <div class="wheelBox" id="wheelBox">
-      <div class="pointer" id="pointer"></div>
-      <canvas id="wheel"></canvas>
-      <div class="hub" id="hub"></div>
-    </div>
+    <div class="wheelBox" id="wheelBox"></div>
   </div>
 </div>
 
@@ -118,6 +101,7 @@
 <div class="offline" id="offline" hidden>Reconnecting…</div>
 
 <script src="/shared.js"></script>
+<script src="/raffle-wheel.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -154,7 +138,7 @@
     showDetail = $('showDetail').checked; try { localStorage.setItem('raffleScreenDetail', showDetail ? 'on' : 'off'); } catch {}
     started = true; audio(); // a click lets the browser play sound
     document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {});
-    show('stage'); drawWheel(blankNames()); poll();
+    show('stage'); paint(RaffleWheel.blank()); poll();
   });
 
   // Checks for a new draw every second.
@@ -186,43 +170,15 @@
     const url = EG.googleFontsUrl([b.headingFont, b.bodyFont]);
     if (url) $('fontLink').href = url.replace(':wght@400;700', ':wght@400;700;900');
     $('logos').innerHTML = [b.logo, b.logo2].filter(Boolean).map((src) => `<img src="${esc(src)}" alt="">`).join('');
-    $('hub').innerHTML = b.logo ? `<img src="${esc(b.logo)}" alt="">` : '<b>WIN</b>';
+    $('wheelBox').innerHTML = RaffleWheel.html(b.logo);
     $('evName').textContent = j.event.name;
     document.title = `Raffle: ${j.event.name}`;
   }
 
-  // ---- the wheel (canvas, turned with a CSS transform)
-  const SEGS = 24;
-  const blankNames = () => Array(SEGS).fill('');
-  function drawWheel(names) {
-    names0 = names;
-    const cv = $('wheel'), box = $('wheelBox').getBoundingClientRect();
-    const px = Math.round(box.width * Math.min(2, window.devicePixelRatio || 1));
-    cv.width = cv.height = px;
-    const c = cv.getContext('2d'), R = px / 2, seg = (Math.PI * 2) / SEGS;
-    const cs = getComputedStyle(document.documentElement);
-    const primary = cs.getPropertyValue('--primary').trim() || '#E00000';
-    const colors = [primary, '#1D2029', primary, '#F4F4F6'];
-    const font = cs.getPropertyValue('--display').trim();
-    c.translate(R, R);
-    names.forEach((name, i) => {
-      const a0 = -Math.PI / 2 + i * seg; // segment 0 starts at the top
-      c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R, a0, a0 + seg); c.closePath();
-      const bg = colors[i % 4]; c.fillStyle = bg; c.fill();
-      c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = px * 0.003; c.stroke();
-      if (!name) return;
-      c.save(); c.rotate(a0 + seg / 2);
-      c.fillStyle = EG.textOn(bg);
-      let size = Math.round(R * 0.072); c.font = `800 ${size}px ${font}`;
-      const room = R * 0.68; let t = name;
-      while (c.measureText(t).width > room && t.length > 3) t = t.slice(0, -2).trimEnd() + '…';
-      c.textAlign = 'right'; c.textBaseline = 'middle';
-      c.fillText(t, R * 0.93, 0);
-      c.restore();
-    });
-  }
-  let angle = 0, names0 = null; // degrees, where the wheel currently rests
-  const setAngle = (deg) => { $('wheel').style.transform = `rotate(${deg}deg)`; };
+  // ---- the wheel (raffle-wheel.js, the same as on the draw screen)
+  let names0 = null;
+  const cv = () => $('wheelBox').querySelector('canvas');
+  function paint(names) { names0 = names; RaffleWheel.paint(cv(), names); }
 
   // ---- sound: a click per segment and a fanfare (Web Audio, no files)
   let ac = null;
@@ -239,44 +195,14 @@
   const tick = (slow) => tone(slow ? 1100 : 1500, 0, 0.035, 'square', slow ? 0.08 : 0.04);
   const fanfare = () => { [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => tone(f, k * 0.12, k === 3 ? 0.8 : 0.18, 'triangle', 0.14)); };
 
-  // Same timing as the draw screen: about 7 seconds, fast, then a long slow-down onto the winner.
-  const SPIN_SECONDS = 7;
-  function run(d) {
+  async function run(d) {
     spinning = true; hideWinner();
     $('prize').innerHTML = `Now drawing: <span>${esc(d.prize)}</span>`;
-    // Fill the wheel: other names in random order, the winner on a random segment.
-    const pool = d.reel.length ? d.reel.slice() : [d.name];
-    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    const names = Array.from({ length: SEGS }, (_, i) => pool[i % pool.length]);
-    const w = Math.floor(Math.random() * SEGS);
-    names[w] = d.name;
-    if (d.reel.length) for (const k of [(w + 1) % SEGS, (w + SEGS - 1) % SEGS]) if (names[k] === d.name) names[k] = pool.find((n) => n !== d.name) || names[k];
-    drawWheel(names);
-    const segDeg = 360 / SEGS;
-    angle = ((angle % 360) + 360) % 360; setAngle(angle);
-    const jitter = (Math.random() - 0.5) * segDeg * 0.6;
-    const target = 360 - (w + 0.5) * segDeg + jitter; // brings segment w under the pointer at the top
-    const total = 8 * 360 + ((target - angle) % 360 + 360) % 360;
-    const start = angle;
-    const T = SPIN_SECONDS, a = 0.6, b = 2.8, steps = 700, cum = [0];
-    const v = (t) => (t < a ? t / a : t < b ? 1 : Math.pow(1 - (t - b) / (T - b), 2.3));
-    for (let k = 1; k <= steps; k++) cum.push(cum[k - 1] + v((k / steps) * T));
-    const at = (t) => { const x = Math.min(1, t / T) * steps, k = Math.floor(x); return total * ((cum[k] + (cum[Math.min(k + 1, steps)] - cum[k]) * (x - k)) / cum[steps]); };
-    $('wheelBox').classList.add('spinning');
-    let t0 = null, lastSeg = Math.floor(start / segDeg);
-    const frame = (now) => {
-      if (t0 === null) t0 = now;
-      const t = (now - t0) / 1000, deg = start + at(t);
-      setAngle(deg);
-      const s = Math.floor(deg / segDeg);
-      if (s !== lastSeg) { lastSeg = s; tick(t > b + 1.5); const p = $('pointer'); p.classList.remove('kick'); void p.offsetWidth; p.classList.add('kick'); }
-      if (t < T) return requestAnimationFrame(frame);
-      angle = start + total; setAngle(angle);
-      $('wheelBox').classList.remove('spinning');
-      fanfare();
-      setTimeout(() => { showWinner(d); spinning = false; }, 900);
-    };
-    requestAnimationFrame(frame);
+    const plan = RaffleWheel.layout(d.id, d.name, d.reel);
+    names0 = plan.names;
+    await RaffleWheel.spin(cv(), $('wheelBox').querySelector('.pointer'), $('wheelBox'), plan, tick);
+    fanfare();
+    setTimeout(() => { showWinner(d); spinning = false; }, 900);
   }
   function showWinner(d) {
     shown = d;
@@ -303,7 +229,7 @@
     document.body.appendChild(box);
     setTimeout(() => box.remove(), 6000);
   }
-  window.addEventListener('resize', () => { if (!spinning && started) drawWheel(names0 || blankNames()); });
+  window.addEventListener('resize', () => { if (!spinning && started) paint(names0 || RaffleWheel.blank()); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'f' || e.key === 'F') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); }
   });
