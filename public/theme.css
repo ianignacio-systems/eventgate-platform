@@ -137,3 +137,16 @@ html[data-app="public"] body { border-top: 6px solid var(--primary, #E00000); }
 html[data-app="public"] #form { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: clamp(18px, 3vw, 30px); box-shadow: 0 12px 32px rgba(22, 24, 29, .05); }
 html[data-app="public"] .powered .egname { font: 700 10px/1 "Inter", system-ui, sans-serif; letter-spacing: .2em; color: var(--ink); }
 html[data-app="checkin"] button { min-height: var(--ctl); }
+
+/* ---------- Raffle tab: entry options ---------- */
+#rulesCard .rule { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+#rulesCard .rule.on { border-color: #F1B8B8; background: #FFFBFB; }
+#rulesCard .rule .check { margin: 0; }
+#rulesCard .rule-body, #rulesCard .rule-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+#rulesCard .rule-body { margin: 12px 0 2px 30px; }
+#rulesCard .rule-line { padding: 4px 2px; font-weight: 500; }
+#rulesCard input[type="number"], #rulesCard input[type="date"], #rulesCard input[type="text"], #rulesCard select, #rulesCard textarea {
+  font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 10px;
+}
+#rulesCard textarea { padding: 10px; width: 100%; }
+#rulesCard .rule-line .help { font-weight: 400; color: var(--muted); }

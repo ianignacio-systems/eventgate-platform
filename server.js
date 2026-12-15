@@ -1253,17 +1253,69 @@ const raffleQ = {
   insertDraw: db.prepare('INSERT INTO raffle_draws (event_id, prize_id, registration_id, drawn_by) VALUES (?, ?, ?, ?)'),
   setStatus: db.prepare("UPDATE raffle_draws SET status = ?, claimed_at = CASE WHEN ? = 'claimed' THEN datetime('now') ELSE NULL END WHERE id = ?"),
 };
-// People who can still win this prize.
-// Each row carries its number of entries: 1 each, or as set by staff (people with 0 are left out).
+// ---- entry rules (Raffle tab). Every option is optional and they combine:
+// 1. Start: everyone gets `base` entries (0 means people only get what the rules below give them).
+//    With years of service on (guest list), guests on the list start with their tickets instead.
+// 2. Extras: + entries for registering by a date; + entries from a form answer (a number such as tickets
+//    bought, or a bonus when the answer is a chosen value).
+// 3. Leave out people whose answer matches (organizers, a sponsor's staff), and guests under the minimum tenure: 0 entries.
+// 4. Cap at a maximum per person.
+// 5. Staff adjustments (when on) set the final number for that person; 0 leaves them out.
+// People with 0 entries can't win.
+const raffleRulesOn = (ev) => {
+  const R = ev.config.raffle.rules || EG.raffleRules({});
+  return { R, staff: ev.config.raffle.entries === 'staff', service: guestListOn(ev) && ev.config.guestList.ticketRule !== 'none' };
+};
+function raffleCtx(ev) {
+  const { R, staff, service } = raffleRulesOn(ev);
+  const ctx = { ev, R, staff, service, overrides: new Map(), guests: new Map(), excludes: [] };
+  if (staff) for (const e of db.prepare("SELECT registration_id, entries, note FROM raffle_entries WHERE event_id = ? AND updated_by != 'Guest list'").all(ev.id)) ctx.overrides.set(e.registration_id, e);
+  if (service) for (const g of db.prepare('SELECT * FROM guests WHERE event_id = ? AND registration_id IS NOT NULL').all(ev.id)) ctx.guests.set(g.registration_id, g);
+  if (R.exclude.on && R.exclude.field) ctx.excludes = R.exclude.values.split(/[\n,;]+/).map((v) => v.trim().toLowerCase()).filter(Boolean);
+  if (R.early.on && R.early.by) {
+    const tz = ev.config.details.timezone || 'Asia/Manila';
+    let fmt; try { fmt = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }); } catch { fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }); }
+    ctx.dayOf = (sqlTime) => (sqlTime ? fmt.format(new Date(`${String(sqlTime).replace(' ', 'T')}Z`)) : '');
+  }
+  return ctx;
+}
+const answersOf = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
+// { entries, computed, staff: true when a staff member set the number, excluded: true when a leave-out rule matched }
+function entriesFor(ctx, reg) {
+  const { R, ev } = ctx;
+  const vals = (R.answer.on || R.exclude.on) ? rowValues(reg) : null;
+  let n = R.base, belowMin = false;
+  if (ctx.service) {
+    const g = ctx.guests.get(reg.id);
+    if (g) { n = guestTickets(ev, g); belowMin = n === 0; } // under the minimum tenure: not in the raffle
+  }
+  if (R.early.on && R.early.by && ctx.dayOf && ctx.dayOf(reg.created_at) && ctx.dayOf(reg.created_at) <= R.early.by) n += R.early.extra;
+  if (R.answer.on && R.answer.field) {
+    const a = vals[R.answer.field];
+    if (R.answer.mode === 'count') { const k = Math.floor(Number(Array.isArray(a) ? a[0] : a)); if (Number.isFinite(k) && k > 0) n += Math.min(1000, k); }
+    else if (R.answer.value && answersOf(a).includes(R.answer.value.trim().toLowerCase())) n += R.answer.extra;
+  }
+  let excluded = false;
+  if (ctx.excludes.length) {
+    const got = answersOf(vals[R.exclude.field]);
+    excluded = got.some((x) => ctx.excludes.some((w) => (R.exclude.match === 'contains' ? x.includes(w) : x === w)));
+    if (excluded) n = 0;
+  }
+  if (belowMin) { n = 0; excluded = true; }
+  if (R.max.on) n = Math.min(n, R.max.value);
+  const computed = Math.max(0, n);
+  const o = ctx.overrides.get(reg.id);
+  return o ? { entries: o.entries, computed, staff: true, note: o.note || '', excluded } : { entries: computed, computed, staff: false, note: '', excluded };
+}
+// People who can still win this prize, each with their entries (people with 0 are left out).
 function raffleEligible(ev, prizeId) {
-  const r = ev.config.raffle;
-  const staff = r.entries === 'staff';
-  return db.prepare(`SELECT reg.*, ${staff ? 'IFNULL(e.entries, 1)' : '1'} AS raffle_entries FROM registrations reg
-    LEFT JOIN raffle_entries e ON e.registration_id = reg.id
+  const r = ev.config.raffle, ctx = raffleCtx(ev);
+  return db.prepare(`SELECT reg.* FROM registrations reg
     WHERE reg.event_id = @e ${r.pool === 'checkedIn' ? 'AND reg.checked_in_at IS NOT NULL' : ''}
-    ${staff ? 'AND IFNULL(e.entries, 1) > 0' : ''}
     AND reg.id NOT IN (SELECT registration_id FROM raffle_draws WHERE event_id = @e AND (status IN ('noshow', 'waived') OR @once = 1 OR prize_id = @p))`)
-    .all({ e: ev.id, once: r.oncePerPerson ? 1 : 0, p: prizeId || 0 });
+    .all({ e: ev.id, once: r.oncePerPerson ? 1 : 0, p: prizeId || 0 })
+    .map((reg) => ({ ...reg, raffle_entries: entriesFor(ctx, reg).entries }))
+    .filter((reg) => reg.raffle_entries > 0);
 }
 // A weighted pick: someone with 3 entries is three times as likely to win as someone with 1.
 function pickWeighted(pool) {
@@ -1292,6 +1344,9 @@ function raffleState(ev) {
   const r = ev.config.raffle;
   return {
     enabled: r.enabled, pool: r.pool, oncePerPerson: r.oncePerPerson, entries: r.entries, mustBePresent: r.mustBePresent,
+    rules: r.rules, service: { allowed: guestListAllowed(ev), listOn: guestListOn(ev), on: raffleRulesOn(ev).service, rule: ev.config.guestList.ticketRule, minTenure: ev.config.guestList.minTenure, rules: EG.TICKET_RULES, minTenures: EG.MIN_TENURES },
+    fields: ev.config.form.fields.filter((f) => f.enabled && ['text', 'number', 'select', 'radio', 'yesno', 'checkbox'].includes(f.type) && !['first_name', 'last_name'].includes(f.key))
+      .map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options || [] })),
     eligible: pool.length, totalEntries: pool.reduce((s, x) => s + x.raffle_entries, 0), prizes,
   };
 }
@@ -1329,15 +1384,29 @@ app.put('/api/admin/events/:id/raffle/settings', ...evOwner$, (req, res) => {
   if (b.oncePerPerson !== undefined) r.oncePerPerson = Boolean(b.oncePerPerson);
   if (b.entries !== undefined) r.entries = b.entries === 'staff' ? 'staff' : 'one';
   if (b.mustBePresent !== undefined) r.mustBePresent = Boolean(b.mustBePresent);
+  if (b.rules !== undefined) r.rules = EG.raffleRules({ ...r.rules, ...b.rules });
+  let guestList = ev.config.guestList;
+  if (b.service !== undefined) {
+    // Years of service (from the guest list): the rule and minimum live with the guest list.
+    const sv = b.service || {};
+    if (!guestListAllowed(ev)) return planBlocked(res, 'guestList', ev.plan);
+    if (sv.on === true && !guestListOn(ev)) return res.status(422).json({ message: 'Turn on the guest list on the Guest list tab and upload the list first.' });
+    guestList = { ...guestList };
+    if (sv.on === false) guestList.ticketRule = 'none';
+    else if (EG.TICKET_RULES[sv.rule] && sv.rule !== 'none') guestList.ticketRule = sv.rule;
+    else if (sv.on === true && guestList.ticketRule === 'none') guestList.ticketRule = 'floor';
+    if (sv.minTenure !== undefined && EG.MIN_TENURES.some(([v]) => v === Number(sv.minTenure))) guestList.minTenure = Number(sv.minTenure);
+  }
   if (b.pin !== undefined) {
     const pin = String(b.pin).trim();
     if (!/^\d{4,12}$/.test(pin)) return res.status(422).json({ message: 'The raffle PIN must be 4 to 12 digits.' });
     r.pin = pin;
   }
   if (r.enabled && !r.pin) r.pin = String(crypto.randomInt(100000, 999999));
-  const config = { ...ev.config, raffle: r };
+  const config = { ...ev.config, raffle: r, guestList };
   evUpdate({ id: ev.id, slug: ev.slug, status: ev.status, staff_pin: ev.staffPin, config: JSON.stringify(config) });
   const fresh = eventById(ev.id);
+  if (b.service !== undefined && guestListOn(fresh)) syncGuestTickets(fresh); // the email details follow the new rule
   raffleChanged(fresh);
   res.json({ ...raffleState(fresh), pin: fresh.config.raffle.pin, slug: fresh.slug, checkin: fresh.config.checkin.enabled });
 });
@@ -1394,14 +1463,15 @@ const entriesQ = {
     WHERE reg.event_id = @e AND (reg.full_name LIKE @q ESCAPE '\\' OR reg.email LIKE @q ESCAPE '\\' OR reg.company_name LIKE @q ESCAPE '\\' OR reg.pass_code LIKE @code ESCAPE '\\')
     ORDER BY reg.full_name COLLATE NOCASE LIMIT 25`),
 };
-const entryOut = (ev, r) => ({ id: r.id, ...raffleWho(ev, r), passCode: pretty(r.pass_code), checkedIn: Boolean(r.checked_in_at), entries: r.raffle_entries, note: r.raffle_note || '' });
+const entryOut = (ev, r, ctx) => { const e = entriesFor(ctx, r); return { id: r.id, ...raffleWho(ev, r), passCode: pretty(r.pass_code), checkedIn: Boolean(r.checked_in_at), entries: e.entries, computed: e.computed, byStaff: e.staff, excluded: e.excluded, note: e.note }; };
 app.get('/api/admin/events/:id/raffle/entries', ...evOwner$, (req, res) => {
   const term = String(req.query.q || '').replace(/\s+/g, ' ').trim();
-  const adjusted = entriesQ.adjusted.all(req.ev.id).map((r) => entryOut(req.ev, r));
+  const ctx = raffleCtx(req.ev);
+  const adjusted = entriesQ.adjusted.all(req.ev.id).filter((r) => r.updated_by !== 'Guest list').map((r) => entryOut(req.ev, r, ctx));
   if (term.length < 2) return res.json({ adjusted, results: [] });
   const like = `%${term.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
   const code = `%${term.toUpperCase().replace(/[\s-]/g, '').replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-  res.json({ adjusted, results: entriesQ.search.all({ e: req.ev.id, q: like, code }).map((r) => entryOut(req.ev, r)) });
+  res.json({ adjusted, results: entriesQ.search.all({ e: req.ev.id, q: like, code }).map((r) => entryOut(req.ev, r, ctx)) });
 });
 app.put('/api/admin/events/:id/raffle/entries/:rid', ...evOwner$, (req, res) => {
   const row = db.prepare('SELECT id FROM registrations WHERE id = ? AND event_id = ?').get(Number(req.params.rid), req.ev.id);
@@ -1409,7 +1479,8 @@ app.put('/api/admin/events/:id/raffle/entries/:rid', ...evOwner$, (req, res) => 
   const n = Number((req.body || {}).entries);
   if (!Number.isInteger(n) || n < 0 || n > 1000) return res.status(422).json({ message: 'Entries must be a whole number from 0 to 1000.' });
   const note = String((req.body || {}).note || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-  if (n === 1 && !note) entriesQ.clear.run(row.id, req.ev.id);
+  const full = db.prepare('SELECT * FROM registrations WHERE id = ?').get(row.id);
+  if (n === entriesFor({ ...raffleCtx(req.ev), staff: false, overrides: new Map() }, full).computed && !note) entriesQ.clear.run(row.id, req.ev.id);
   else entriesQ.set.run({ rid: row.id, e: req.ev.id, n, note, by: req.auth.name });
   raffleChanged(req.ev);
   res.json({ ok: true, state: raffleState(req.ev) });
@@ -1452,7 +1523,8 @@ function raffleNote(ev, g, n) {
     const min = EG.MIN_TENURES.find(([v]) => v === ev.config.guestList.minTenure);
     return min && min[0] ? `Raffle tickets start at ${min[1]} of tenure, so you don’t have raffle tickets this time.` : 'You don’t have raffle tickets this time.';
   }
-  return `You have ${n} raffle ${n === 1 ? 'ticket' : 'tickets'}${g.tenure != null ? `, based on ${fmtYears(g.tenure)} years of tenure` : ''}.`;
+  const t = guestTickets(ev, g);
+  return `You have ${n} raffle ${n === 1 ? 'ticket' : 'tickets'}${g.tenure != null && t === n ? `, based on ${fmtYears(g.tenure)} years of tenure` : ''}.`;
 }
 const guestTickets = (ev, g) => EG.ticketsFor(ev.config.guestList.ticketRule, g.tenure, g.tickets, ev.config.guestList.minTenure);
 
@@ -1460,20 +1532,18 @@ const guestTickets = (ev, g) => EG.ticketsFor(ev.config.guestList.ticketRule, g.
 // Entries a staff member changed by hand on the Raffle tab are left alone.
 function syncGuestTickets(ev) {
   const rule = ev.config.guestList.ticketRule;
-  const manual = new Set(db.prepare("SELECT registration_id FROM raffle_entries WHERE event_id = ? AND updated_by != 'Guest list'").all(ev.id).map((r) => r.registration_id));
+  const ctx = raffleCtx(ev);
   db.transaction(() => {
+    // Tickets are worked out live by the raffle's entry rules; older versions stored them here.
     db.prepare("DELETE FROM raffle_entries WHERE event_id = ? AND updated_by = 'Guest list'").run(ev.id);
     for (const g of db.prepare('SELECT * FROM guests WHERE event_id = ? AND registration_id IS NOT NULL').all(ev.id)) {
-      const row = db.prepare('SELECT id, extra FROM registrations WHERE id = ?').get(g.registration_id);
+      const row = db.prepare('SELECT * FROM registrations WHERE id = ?').get(g.registration_id);
       if (!row) { guestQ.release.run(g.id); continue; }
-      const n = guestTickets(ev, g);
+      const n = entriesFor(ctx, row).computed; // all the entry rules, so the email matches the raffle
       let extra = {};
       try { extra = JSON.parse(row.extra || '{}'); } catch {}
       extra.guest_id = g.id; extra.tenure = fmtYears(g.tenure); extra.raffle_tickets = rule === 'none' ? '' : String(n); extra.raffle_note = raffleNote(ev, g, n);
       db.prepare('UPDATE registrations SET extra = ? WHERE id = ?').run(JSON.stringify(extra), row.id);
-      if (rule !== 'none' && n !== 1 && !manual.has(row.id)) {
-        entriesQ.set.run({ rid: row.id, e: ev.id, n, note: `Tenure ${fmtYears(g.tenure)} years`, by: 'Guest list' });
-      }
     }
   })();
 }
@@ -1570,10 +1640,7 @@ app.put('/api/admin/events/:id/guests/settings', ...evOwner$, guestFeature, (req
   if (b.ticketRule !== undefined && EG.TICKET_RULES[b.ticketRule]) gl.ticketRule = b.ticketRule;
   if (b.minTenure !== undefined && EG.MIN_TENURES.some(([v]) => v === Number(b.minTenure))) gl.minTenure = Number(b.minTenure);
   if (gl.enabled && !guestQ.count.get(ev.id).total) return res.status(422).json({ message: 'Upload the list first.' });
-  const raffle = { ...ev.config.raffle };
-  // Tickets from the list are raffle entries, so the raffle counts entries per person.
-  if (gl.enabled && gl.ticketRule !== 'none') raffle.entries = 'staff';
-  const fresh = saveConfig(ev, { ...ev.config, guestList: gl, raffle });
+  const fresh = saveConfig(ev, { ...ev.config, guestList: gl });
   syncGuestTickets(fresh);
   raffleChanged(fresh);
   res.json(guestListOut(fresh));
@@ -1888,13 +1955,15 @@ async function buildWorkbook(ev, rows) {
     const byId = new Map(rows.map((r) => [r.id, r]));
     const list = draws.map((d) => byId.get(d.id) || {});
     const STATUS = { won: 'Won', claimed: 'Prize claimed', noshow: 'No-show (redrawn)', waived: 'Waived (redrawn)' };
-    const entryOf = new Map(db.prepare('SELECT registration_id, entries FROM raffle_entries WHERE event_id = ?').all(ev.id).map((e) => [e.registration_id, e.entries]));
+    // Raffle entries per person, from the entry rules (shown when they aren't simply one each).
+    const rctx = raffleCtx(ev), R = rctx.R;
+    const showEntries = ev.config.raffle.enabled && (rctx.staff || rctx.service || R.base !== 1 || R.early.on || R.answer.on || R.exclude.on || R.max.on);
     addSheet('Raffle winners', 'Raffle Winners', list, [
       { label: 'Drawn at', width: 17, get: (r, i) => local(draws[i].drawn_at) },
       { label: 'Status', width: 16, get: (r, i) => STATUS[draws[i].status] || draws[i].status },
       { label: 'Claimed at', width: 17, get: (r, i) => local(draws[i].claimed_at) },
       { label: 'Drawn by', width: 18, get: (r, i) => draws[i].drawn_by },
-      ...(ev.config.raffle.entries === 'staff' ? [{ label: 'Entries', width: 9, get: (r) => (r.id ? (entryOf.get(r.id) ?? 1) : '') }] : []),
+      ...(showEntries ? [{ label: 'Raffle entries', width: 12, get: (r) => (r.id ? entriesFor(rctx, r).entries : '') }] : []),
     ], [{ label: 'Prize', width: 24, get: (r, i) => prizeName.get(draws[i].prize_id) || '' }]);
   }
   return wb.xlsx.writeBuffer();

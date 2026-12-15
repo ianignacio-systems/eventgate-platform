@@ -60,12 +60,7 @@
         <label class="check" style="align-items:flex-start"><input type="checkbox" id="gOn"${st.enabled ? ' checked' : ''}${has ? '' : ' disabled'}>
           <span><b style="display:block;font-weight:600">Only people on the guest list can register</b><span style="color:var(--muted);font-size:.86rem">On the registration page, people find and pick their own name instead of typing it. Each name can register once. ${has ? '' : 'Upload the list below first.'}</span></span></label>
         ${st.otherRegistrations && st.enabled ? `<p class="notice warn" style="margin:0">${A.nf.format(st.otherRegistrations)} ${st.otherRegistrations === 1 ? 'registration was' : 'registrations were'} made before the guest list was turned on and ${st.otherRegistrations === 1 ? 'is' : 'are'} not linked to a name on the list.</p>` : ''}
-        <div class="field" style="margin:0"><label for="gRule">Raffle tickets from tenure</label>
-          <select id="gRule">${Object.entries(st.rules).map(([k, l]) => `<option value="${k}"${k === st.ticketRule ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-          <p class="help">${tickets ? (st.raffle.enabled ? 'Tickets are raffle entries: someone with 5 tickets is five times as likely to win as someone with 1. In the confirmation email, {raffle_note} gives a ready-made sentence (the tickets, or why there are none); {raffle_tickets} and {tenure} give just the numbers.' : 'Turn on the raffle in the Raffle tab to use these tickets.') : 'Everyone on the list has the same chance in the raffle.'} Changing the rule updates everyone, including people already registered, but emails already sent don’t change.</p></div>
-        ${tickets ? `<div class="field" style="margin:0"><label for="gMin">Minimum tenure for raffle tickets</label>
-          <select id="gMin">${st.minTenures.map(([v, l]) => `<option value="${v}"${v === st.minTenure ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-          <p class="help">${st.minTenure ? `People with less tenure get 0 tickets and aren’t in the raffle draw. They can still register. <b>${A.nf.format(below)}</b> on the list ${below === 1 ? 'is' : 'are'} below it.` : 'Everyone on the list gets at least 1 ticket.'}</p></div>` : ''}
+        <p class="notice info" style="margin:0">${tickets && st.enabled ? `Raffle tickets from years of service are on: ${esc((st.rules[st.ticketRule] || '').replace(/^./, (c) => c.toLowerCase()))}${st.minTenure ? `, from ${esc((st.minTenures.find(([v]) => v === st.minTenure) || [0, ''])[1])} of tenure` : ''}. <b>${A.nf.format(below)}</b> on the list ${below === 1 ? 'has' : 'have'} no tickets.` : 'Raffle entries from years of service are off.'} To give raffle entries from years of service, or change how they’re counted, use <b>Entries</b> on the Raffle tab.</p>
       </section>
 
       <section class="card stack">
@@ -106,8 +101,6 @@
   }
   function wire() {
     $('gOn').addEventListener('change', (e) => act(() => A.post(`${base()}/settings`, { enabled: e.target.checked }, 'PUT')));
-    $('gRule').addEventListener('change', (e) => act(() => A.post(`${base()}/settings`, { ticketRule: e.target.value }, 'PUT')));
-    if ($('gMin')) $('gMin').addEventListener('change', (e) => act(() => A.post(`${base()}/settings`, { minTenure: Number(e.target.value) }, 'PUT')));
     $('gUpload').addEventListener('click', async () => {
       const file = $('gFile').files[0];
       $('gErr').textContent = '';

@@ -38,7 +38,20 @@ One system for many events. Each event gets its own registration page at `yourdo
 
 **Images**: each event can have up to 2 images (for example the event logo and a partner's logo). Uploads are trimmed of blank margins, resized and compressed automatically. For the registration page, the email and the name tag separately, each image has its own spot (above the event name on the left, centre or right; left or right of the name; at the bottom on the left, centre or right; or not shown) and its own size. Images that share a row are sized to look balanced.
 
-**Raffle**: on an event's **Raffle** tab, turn the raffle on, choose who can win (checked-in attendees, recommended, or everyone registered) whether each person can win only once, how many entries each person has (one each, or **set by staff**: extra entries for, say, visiting sponsor booths, or 0 to leave organizers out; more entries mean better odds), and whether **winners must be present** (an absent winner is redrawn) or can claim later. Then list the prizes in draw order with how many of each. The **draw screen** at `yourdomain.com/<event-address>/raffle` is made for a projector: the emcee opens it with the raffle PIN (or signed in as an administrator), presses Space to draw, and names shuffle before the winner appears. Winners are chosen by the server with a secure random number before the animation starts. A winner who isn't in the room is marked **no-show** and a new winner is drawn. Every draw is recorded with its time and who ran it; prizes can be marked claimed, and the Excel report gets a **Raffle winners** tab.
+**Raffle**: on an event's **Raffle** tab, turn the raffle on. Then choose:
+- **Who can win:** checked-in attendees (recommended) or everyone registered.
+- **Prizes per person:** whether each person can win only one prize.
+- **Absent winners:** whether winners must be present (an absent winner is redrawn) or can claim later.
+
+**Entries:** more entries mean better odds. Everyone starts with a number of entries (1 by default; 0 when people only get what the options give them). Every option below is off by default, and any of them can be combined:
+- **Extra entries for registering early:** + N for registering on or before a date.
+- **Entries from a form answer:** a number question adds that many entries (for example tickets bought). A choice question adds + N for a chosen answer (for example VIP or member).
+- **Entries from years of service (guest list):** for company events. Each guest's tickets come from the uploaded list (rounding rule, minimum tenure) instead of the starting entries. Guests under the minimum aren't in the draw.
+- **Staff can change a person's entries:** for booth visits, games or exceptions. A number set by staff replaces what the options give; 0 leaves the person out.
+- **Leave out certain people:** for example organizers or a sponsor's staff, by any answer (company is, or contains, a value).
+- **Maximum entries per person.**
+
+List the prizes in draw order with how many of each. The **draw screen** at `yourdomain.com/<event-address>/raffle` is run by the emcee with the raffle PIN (or signed in as an administrator); the **audience screen** at `/<event-address>/screen` shows only the wheel and the winner on the projector. Winners are chosen by the server with a secure random number before the wheel spins. A winner who isn't in the room is marked **no-show**, or **waived** if they give the prize up, and a new winner is drawn. Every draw is recorded with its time and who ran it; prizes can be marked claimed, and the Excel report gets a **Raffle winners** tab.
 
 **QR code for invitations**: each event's page has a "QR code for invitations" link that opens the registration page's QR code, with the link to copy and downloads as PNG, SVG (for print) or a ready-made image with the event name and date.
 
