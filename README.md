@@ -3,8 +3,10 @@
 **Version 2.0** · Commercial edition · Jupiter Systems, Inc.
 
 What's new in 2.0:
-- A new light look across every page, with the Jupiter logo and "EVENTGATE SYSTEM", a side menu, and headers that stay in view while scrolling. Every button, drop-down and field is 44px tall (52px on the check-in tablet).
+- A new light look across every page that also works in smaller windows, on tablets and on phones (the side menu becomes a slide-out menu), with the Jupiter logo and "EVENTGATE SYSTEM", a side menu, and headers that stay in view while scrolling. Every button, drop-down and field is 44px tall (52px on the check-in tablet).
 - The **platform admin page** at `/platform`, for Jupiter staff only. It covers subscribers, plans and prices, event passes, free trials, statements of account with 12% VAT, recording GCash, Maya and bank payments, suspending and restoring access, an activity log, and Jupiter staff accounts.
+- **Invitations:** email invitations with personal links, scheduling, reminders, one-click decline, calendar links, tracking, and an invited-guests-only option.
+- **Raffle entries** from combinable options (early registration, form answers, years of service, staff changes, leave-out rules, a maximum).
 - **Self sign-up** at `/signup`: a 14-day free trial with every feature and 30 test guests.
 - From the JSI edition (1.1): the raffle audience screen with the shared prize wheel, the Waived status, resending unsent emails, and the email connection check.
 
@@ -52,6 +54,16 @@ One system for many events. Each event gets its own registration page at `yourdo
 - **Maximum entries per person.**
 
 List the prizes in draw order with how many of each. The **draw screen** at `yourdomain.com/<event-address>/raffle` is run by the emcee with the raffle PIN (or signed in as an administrator); the **audience screen** at `/<event-address>/screen` shows only the wheel and the winner on the projector. Winners are chosen by the server with a secure random number before the wheel spins. A winner who isn't in the room is marked **no-show**, or **waived** if they give the prize up, and a new winner is drawn. Every draw is recorded with its time and who ran it; prizes can be marked claimed, and the Excel report gets a **Raffle winners** tab.
+
+**Invitations** (Invitations tab): send each guest a branded email invitation with a personal link.
+- **Who's invited:** upload an Excel or CSV list (an Email column; Name or First and Last name, Company and Group are used if present), paste a list, add people one by one, or invite the attendees of a past event. People who unsubscribed are skipped.
+- **Personal links:** each person's link (`/i/<code>`) opens the registration page with their name and email filled in. Registering links them to their invitation, by link or by the same email. **Copy link** sends one by Viber, Messenger, WhatsApp or text.
+- **Sending:** send now or schedule for a date and time, to everyone or one group. Emails go out in the background, about four a second. **Reminders** go only to people who were invited and haven't registered, declined or unsubscribed. **Try again** resends failed emails.
+- **In every invitation:** the event's colours and logo, date and venue, a Register button, "Add to Google Calendar" and "Add to Outlook or Apple Calendar" (`/<event>/calendar.ics`, when the date and time come from the date picker), "Can't make it?" (one-click decline, no more reminders), and Unsubscribe (including the one-click unsubscribe that Gmail and Outlook show).
+- **Tracking:** sent, opened (approximate: some email apps hide opens), clicked, registered, can't make it, unsubscribed, failed. Updates live, and the whole list downloads to Excel.
+- **Only invited people can register:** an option for private and VIP events. People register with their personal link or the email the invitation went to.
+- **Plan limits:** invitations per event (Free trial 30, Basic 300, Standard 1,000, Premium 3,000, Pro 2,000, Business 10,000).
+- **Email provider:** invitations count toward the email provider's monthly quota. Resend's free plan allows only 100 emails a day, so use a paid plan for real invitation lists.
 
 **QR code for invitations**: each event's page has a "QR code for invitations" link that opens the registration page's QR code, with the link to copy and downloads as PNG, SVG (for print) or a ready-made image with the event name and date.
 

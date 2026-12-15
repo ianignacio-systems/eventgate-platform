@@ -548,9 +548,23 @@
       ev = await r.json();
       if (ev.poweredBy === false) document.querySelectorAll('.powered').forEach((el) => { el.hidden = true; });
       render();
+      prefillInvite();
     } catch {
       showNotice('Registration is unavailable right now.', 'The server could not be reached. Refresh the page in a minute.', true);
     }
+  }
+  // A personal invitation link (?inv=…): fill in what the organizer already has, and link the registration to it.
+  const inviteToken = (new URLSearchParams(location.search).get('inv') || '').slice(0, 40);
+  async function prefillInvite() {
+    if (!inviteToken || guestMode()) return;
+    try {
+      const r = await fetch(`/api/e/${encodeURIComponent(slug)}/invite/${encodeURIComponent(inviteToken)}`, { headers: { accept: 'application/json' } });
+      if (!r.ok) return;
+      const inv = await r.json();
+      const put = (key, v) => { const el = form.elements[key]; if (el && v && !el.value && el.tagName !== 'SELECT' && !isRadio(el) && el.type !== 'checkbox') { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); } };
+      put('first_name', inv.firstName); put('last_name', inv.lastName); put('email', inv.email); put('company_name', inv.company);
+      if (inv.registered) formMessage('You’re already registered for this event. Your pass was sent to your email; to get it again, register with the same email.', 'info');
+    } catch {}
   }
   window.addEventListener('message', (e) => {
     if (!PREVIEW || e.origin !== location.origin || !e.data || e.data.type !== 'eg-preview') return;
@@ -645,6 +659,7 @@
     });
     data.consent = $('consent').checked;
     if (guestMode()) data.guestId = guest ? guest.id : null;
+    if (inviteToken) data.inviteToken = inviteToken;
     return data;
   }
   function showErrors(errors) {
@@ -681,6 +696,7 @@
       if (r.status === 201) return issuePass(body);
       if (r.status === 422 && body.errors) return showErrors(body.errors);
       if (r.status === 409) { if (guestMode() && body.message && guest && body.message.startsWith(guest.name)) { pickGuest(null); setError('guest', body.message); return; } return formMessage(body.message || 'This email is already registered.', 'info'); }
+      if (r.status === 403 && body.inviteOnly) return formMessage(body.message);
       if (r.status === 403 && body.closed) { ev.status = 'closed'; ev.form.closedMessage = body.message; return render(); }
       formMessage(body.message || 'Registration failed. Check your connection and try again.');
     } catch {

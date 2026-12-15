@@ -132,10 +132,14 @@
       <a href="/admin" data-owner><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Event admin</a>
     </nav>
     <p class="side-foot">Only Jupiter staff can open this page. Clients never see it.</p>
+    <div class="side-acts"><button class="btn btn-quiet" type="button" data-proxy="signOut">Sign out</button></div>
   </aside>
+  <div class="scrim" aria-hidden="true"></div>
   <div class="app-main">
     <header class="topbar">
-      <label class="f" style="flex:0 1 380px;flex-direction:row;align-items:center;gap:8px;border:1px solid var(--line-strong);border-radius:var(--radius);padding:0 12px;min-height:var(--ctl);color:var(--muted)">
+      <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <img class="top-logo" src="/jupiter-logo.png" alt="Jupiter Systems">
+            <label class="f" style="flex:0 1 380px;flex-direction:row;align-items:center;gap:8px;border:1px solid var(--line-strong);border-radius:var(--radius);padding:0 12px;min-height:var(--ctl);color:var(--muted)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <span class="visually-hidden" style="position:absolute;left:-9999px">Search subscribers</span>
         <input id="search" type="search" placeholder="Search clients, contacts or statements" style="border:0;padding:0;min-height:calc(var(--ctl) - 2px);box-shadow:none">
@@ -157,5 +161,6 @@
 
 <script src="/shared.js"></script>
 <script src="/platform.js"></script>
+<script src="/app-shell.js"></script>
 </body>
 </html>

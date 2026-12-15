@@ -8,6 +8,8 @@ const { EventEmitter } = require('events');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const platform = require('./platform');
+const invitesModule = require('./invites');
+let invites = null; // set up near the end of this file (see invitesModule.install)
 const QRCode = require('qrcode');
 const ExcelJS = require('exceljs');
 const sharp = require('sharp');
@@ -219,6 +221,7 @@ function publicEvent(ev) {
     slug: ev.slug,
     status: billingClosed ? 'closed' : ev.status,
     poweredBy: !ev.clientId || !ev.plan.features.whiteLabel, // Jupiter's own events always show it
+    inviteOnly: Boolean(ev.config.invite && ev.config.invite.only),
     full: Boolean((c.details.capacity && counts.total >= c.details.capacity) || (ev.plan.limits.registrations && counts.total >= ev.plan.limits.registrations)),
     details: { name: c.details.name, date: c.details.date, venue: c.details.venue, organizer: c.details.organizer, intro: c.details.intro },
     branding: c.branding,
@@ -275,6 +278,10 @@ async function handleRegister(req, res) {
     }
   }
   if (Object.keys(errors).length) return res.status(422).json({ errors });
+  const inviteToken = String((req.body || {}).inviteToken || '').slice(0, 40);
+  if (c.invite.only && invites && !invites.match(ev, inviteToken, values.email)) {
+    return res.status(403).json({ message: 'This event is by invitation only. Please use the personal link in your invitation email, or register with the email address the invitation was sent to.', inviteOnly: true });
+  }
 
   const fullName = `${values.first_name} ${values.last_name}`.trim();
   const alreadyRegistered = (row) => {
@@ -330,8 +337,8 @@ async function handleRegister(req, res) {
       db.prepare('DELETE FROM registrations WHERE id = ?').run(row.id);
       return res.status(409).json({ message: `${guest.name} is already registered. If this wasn't you, please contact the organizer.` });
     }
-    if (c.guestList.ticketRule !== 'none' && tickets !== 1) entriesQ.set.run({ rid: row.id, e: ev.id, n: tickets, note: `Tenure ${fmtYears(guest.tenure)} years`, by: 'Guest list' });
   }
+  if (invites) invites.linkRegistration(ev, row, inviteToken);
   bus.emit('change', { type: 'registered', eventId: ev.id });
 
   const png = await qrPng(tokenFor(row.pass_code));
@@ -893,7 +900,7 @@ app.delete('/api/admin/clients/:cid', requireOwner, (req, res) => {
 });
 
 // ---------------------------------------------------------------- events (administrator)
-const RESERVED = new Set(['platform', 'signup', 'theme.css', 'admin', 'checkin', 'api', 'uploads', 'shared', 'shared.js', 'assets', 'static', 'login', 'logout', 'www', 'app', 'e', 'events', 'favicon', 'robots', 'health']);
+const RESERVED = new Set(['i', 'platform', 'signup', 'theme.css', 'admin', 'checkin', 'api', 'uploads', 'shared', 'shared.js', 'assets', 'static', 'login', 'logout', 'www', 'app', 'e', 'events', 'favicon', 'robots', 'health']);
 for (const f of fs.readdirSync(PUBLIC_DIR)) RESERVED.add(f.toLowerCase()).add(f.toLowerCase().replace(/\.[^.]+$/, ''));
 function slugProblem(slug, exceptId) {
   if (!/^[a-z0-9](?:[a-z0-9-]{1,48}[a-z0-9])$/.test(slug)) return 'Use 3 to 50 lowercase letters, numbers and dashes for the web address (no spaces).';
@@ -1001,6 +1008,7 @@ app.put('/api/admin/events/:id', requireEditor, withEvent, (req, res) => {
   if (b.config !== undefined) {
     config = EG.sanitizeConfig(b.config, ev.config);
     config.raffle = ev.config.raffle; // changed only on the Raffle tab, so an open Settings page can't undo it
+    config.invite = ev.config.invite; // changed only on the Invitations tab
     config.guestList = ev.config.guestList; // changed only on the Guest list tab
     for (const k of ['logo', 'logo2']) {
       if (config.branding[k] && !fs.existsSync(path.join(uploadsDir, path.basename(config.branding[k])))) config.branding[k] = ev.config.branding[k];
@@ -2172,6 +2180,8 @@ app.use(express.static(PUBLIC_DIR, { extensions: ['html'], index: false }));
 
 // The platform admin page (/platform) and self sign-up (/signup).
 platform.install({ app, db, EG, getAuth, clientQ, planOf, hashPassword, PUBLIC_DIR, path, crypto, rateLimit });
+// Invitations (Invitations tab), personal links (/i/<token>) and the event's calendar file (/<event>/calendar.ics).
+invites = invitesModule.install({ app, db, EG, evOwner$, eventById, eventBySlug, bus, mailer: require('./mailer'), uploadsDir, path, fs, ExcelJS, express, canSee, rateLimit, saveConfig });
 
 app.get('/:slug', (req, res, next) => {
   const slug = req.params.slug.toLowerCase();

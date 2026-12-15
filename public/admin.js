@@ -708,6 +708,7 @@
     $('tSettings').hidden = tab !== 'settings';
     if (tab === 'raffle') window.RaffleAdmin.open(cur); else window.RaffleAdmin.close();
     if (tab === 'guests') window.GuestsAdmin.open(cur); else window.GuestsAdmin.close();
+    if (tab === 'invites') window.InvitesAdmin.open(cur); else window.InvitesAdmin.close();
     $('live').hidden = tab !== 'dash';
     if (tab === 'settings') window.Settings.open(cur, { onSaved: async (fresh) => { cur = { ...cur, ...fresh }; renderEventHead(); if (window.Analysis) window.Analysis.setEvent(cur); } });
     else window.Settings.close();
@@ -750,7 +751,8 @@
       if (d.type !== 'sessions' && tab === 'data' && (d.type === 'reset')) loadBackups();
       if (tab === 'raffle' && ['raffle', 'checkin', 'checked_in', 'registered', 'reset'].includes(d.type)) window.RaffleAdmin.reload();
       if (tab === 'guests' && ['registered', 'reset', 'guests', 'edited'].includes(d.type)) window.GuestsAdmin.reload();
-      scheduleRefresh();
+      if (tab === 'invites' && ['invites', 'registered', 'reset'].includes(d.type)) window.InvitesAdmin.reload();
+      if (d.type !== 'invites') scheduleRefresh(); // invitation progress doesn't change the dashboard
     });
     stream.addEventListener('error', () => setLive(false));
     stream.addEventListener('signedout', () => showLogin('You were signed out because your access was changed by the administrator.'));

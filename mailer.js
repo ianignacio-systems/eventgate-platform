@@ -313,4 +313,15 @@ async function checkConnection() {
   finally { t.close(); }
 }
 
-module.exports = { sendPassEmail, renderPassEmail, senderAddress, imageSize, checkConnection };
+// Any other email (invitations, reminders). Without SMTP settings it is saved to outbox/ instead.
+async function sendMail(opts, saveAs = 'mail') {
+  const info = await getTransport().sendMail({ ...opts, from: opts.from || { name: 'EventGate System', address: senderAddress() } });
+  if (devMode) {
+    const dir = path.join(__dirname, 'outbox');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${String(saveAs).replace(/[^\w.-]/g, '_')}.eml`), info.message);
+  }
+  return info;
+}
+
+module.exports = { sendPassEmail, renderPassEmail, senderAddress, imageSize, checkConnection, sendMail, isDevMode: () => (getTransport(), devMode) };

@@ -85,18 +85,41 @@ html[data-app] input[type="checkbox"], html[data-app] input[type="radio"] { acce
 .app-main > .wrap { width: 100%; max-width: 1240px; margin: 0; padding: 28px 32px 56px; box-sizing: border-box; }
 /* Event tabs freeze under the top bar. */
 .app-main #evTabs { position: sticky; top: var(--topbar-h, 72px); z-index: 25; background: var(--bg); box-shadow: none; clip-path: none; margin: 0 -32px 24px; padding: 0 32px; }
-@media (max-width: 900px) { .app-main #evTabs { margin-inline: -16px; padding-inline: 16px; } }
 .app-main .tabs a[aria-selected="true"], .app-main .tabs a[aria-current="page"] { color: var(--red-ink); border-bottom-color: var(--cobalt); }
+/* Smaller windows: the side menu slides in from the left (menu button in the top bar). */
+.menu-btn, .top-logo, .scrim, .side-acts { display: none; }
+.menu-btn { align-items: center; justify-content: center; width: var(--ctl); min-height: var(--ctl); padding: 0; border-radius: var(--radius); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; flex: none; }
+.menu-btn svg { width: 20px; height: 20px; }
+@media (max-width: 1100px) {
+  .app { background: var(--bg); }
+  .side { position: fixed; z-index: 60; top: 0; left: 0; bottom: 0; width: 280px; height: auto; transform: translateX(-105%); transition: transform .2s ease; box-shadow: 0 0 40px rgba(22, 24, 29, .18); }
+  .app.menu-open .side { transform: none; }
+  .scrim { display: block; position: fixed; inset: 0; z-index: 55; background: rgba(22, 24, 29, .35); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .app.menu-open .scrim { opacity: 1; pointer-events: auto; }
+  .menu-btn { display: inline-flex; }
+  .top-logo { display: block; height: 30px; width: auto; flex: none; }
+  .app-main > .topbar { flex-wrap: nowrap; padding: 12px 20px; gap: 10px; }
+  .app-main > .topbar .crumb { min-width: 0; flex: 1 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: block; }
+  .app-main > .topbar .actions { flex: none; display: flex; align-items: center; gap: 8px; }
+  .app-main > .wrap { padding: 24px 20px 48px; }
+  .app-main #evTabs { margin-inline: -20px; padding-inline: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .side, .scrim { transition: none; } }
 @media (max-width: 900px) {
-  .app { flex-direction: column; }
-  .side { position: static; width: auto; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .lockup { flex-direction: row; padding: 0; margin: 0 8px 0 0; border: 0; }
-  .lockup img { width: 110px; }
-  .lockup .name::before, .lockup .name::after { display: none; }
-  .sidenav { flex-direction: row; flex-wrap: wrap; }
-  .side-foot { display: none; }
-  .app-main > .topbar { padding: 10px 16px; }
-  .app-main > .wrap { padding: 20px 16px 48px; }
+  .app-main > .topbar .who { display: none; }
+  .app-main #evTabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; white-space: nowrap; }
+  .app-main #evTabs::-webkit-scrollbar { display: none; }
+  .app-main #evTabs a { flex: none; }
+}
+@media (max-width: 600px) {
+  .top-logo { height: 24px; }
+  .app-main > .topbar { padding: 10px 14px; }
+  .app-main > .topbar #myPw, .app-main > .topbar #signOut { display: none; }
+  .side-acts { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .side-acts .btn { width: 100%; }
+  .app-main > .wrap { padding: 18px 14px 40px; }
+  .app-main #evTabs { margin-inline: -14px; padding-inline: 14px; }
+  html[data-app] h1 { font-size: 1.5rem; }
 }
 
 /* ---------- cards, tables, chips: light and flat ---------- */
@@ -150,3 +173,64 @@ html[data-app="checkin"] button { min-height: var(--ctl); }
 }
 #rulesCard textarea { padding: 10px; width: 100%; }
 #rulesCard .rule-line .help { font-weight: 400; color: var(--muted); }
+
+/* ---------- Invitations tab ---------- */
+.inv-funnel { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.inv-stat { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.inv-stat .l { font-size: 13px; color: var(--muted); font-weight: 500; }
+.inv-stat .v { font: 800 26px/1.1 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.inv-stat .n { font-size: 12px; color: var(--muted); }
+.bar { display: block; height: 6px; background: var(--grid); border-radius: 99px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--cobalt); border-radius: 99px; }
+.inv-send { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.inv-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 16px; }
+.inv-row + .inv-row { border-top: 1px solid var(--line); }
+.inv-row > div:first-child { display: flex; flex-direction: column; min-width: 0; }
+.inv-row .sub { font-size: 13.5px; }
+.inv-acts, .inv-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.inv-filter { display: flex; flex-wrap: wrap; gap: 8px; }
+.inv-filter input { flex: 1 1 240px; }
+.inv-filter select { flex: 0 1 220px; }
+.inv-table td .small { display: block; }
+@media (max-width: 600px) { .inv-funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#tInvites input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), #tInvites select, #tInvites textarea {
+  width: 100%; box-sizing: border-box; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 12px;
+}
+#tInvites textarea { padding: 10px 12px; line-height: 1.5; }
+html[data-app] .badge.warn { background: var(--warn-bg); color: var(--warn); }
+html[data-app] .badge.err { background: var(--error-bg); color: var(--error); }
+html[data-app] .badge.info { background: var(--info-bg); color: var(--info); }
+
+/* ---------- phones: sign-in and check-in ---------- */
+html[data-app] .login form { width: min(420px, 100%); box-sizing: border-box; }
+@media (max-width: 480px) {
+  html[data-app] .login { padding: 16px 12px; }
+  html[data-app] .login form { padding: 24px 18px; }
+  html[data-app] .login .lockup img { width: 170px; }
+  html[data-app="checkin"] .egbar { gap: 10px; padding: 8px 12px; flex-wrap: wrap; }
+  .egbar .mini img { height: 28px; }
+  .egbar .mini span, .egbar .divider { display: none; }
+  .egbar .ttl b { font-size: 16px; }
+  .egbar .count { margin-left: auto; font-size: 13px; }
+  html[data-app="checkin"] .wrap select, html[data-app="checkin"] .wrap input:not([type="checkbox"]) { max-width: 100%; min-width: 0; }
+}
+
+/* ---------- smaller windows: registration page, invitations, platform ---------- */
+@media (max-width: 880px) {
+  html[data-app="public"] .badge-col { order: 1; margin-top: 8px; }
+  html[data-app="public"] .wrap:has(#done:not([hidden])) .badge-col { order: -1; } /* after registering, the pass comes first */
+}
+.inv-funnel { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+@media (max-width: 600px) { .inv-funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) {
+  html[data-app="platform"] .head > div:first-child { flex: 1 1 100%; }
+}
+html[data-app="platform"] .tbl-wrap table { min-width: 640px; }
+html[data-app="platform"] .split > .panel { min-width: 0; }
+@media (max-width: 1100px) { html[data-app="platform"] .split > .panel { position: static; max-width: none; flex-basis: 100%; } }
+/* Event page header and cards: buttons share rows evenly on phones */
+@media (max-width: 600px) {
+  #evLinks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  #evLinks .btn { width: 100%; justify-content: center; }
+}
+@media (max-width: 600px) { html[data-app] .an-head { flex-direction: column; align-items: flex-start; gap: 10px; } }

@@ -474,10 +474,14 @@
     <a href="/platform" data-owner><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Platform admin</a>
   </nav>
   <div class="side-foot" id="planLine" hidden></div>
+  <div class="side-acts"><button class="btn btn-quiet" type="button" data-proxy="myPw">Change password</button><button class="btn btn-quiet" type="button" data-proxy="signOut">Sign out</button></div>
 </aside>
+<div class="scrim" aria-hidden="true"></div>
 <div class="app-main">
   <header class="topbar">
-    <div class="crumb" id="crumb"></div>
+    <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <img class="top-logo" src="/jupiter-logo.png" alt="Jupiter Systems">
+        <div class="crumb" id="crumb"></div>
     <div class="actions">
       <span class="who"><span><b id="whoName"></b></span><span class="role-chip" id="whoRole"></span></span>
       <button class="btn btn-quiet btn-sm" id="myPw" type="button" hidden>Change password</button>
@@ -596,6 +600,7 @@
     <nav class="tabs" id="evTabs" aria-label="Event sections">
       <a data-tab="dash">Dashboard</a>
       <a data-tab="settings" data-editor>Settings</a>
+      <a data-tab="invites" data-editor>Invitations</a>
       <a data-tab="guests" data-editor>Guest list</a>
       <a data-tab="raffle" data-editor>Raffle</a>
       <a data-tab="data" data-editor>Backup &amp; reset</a>
@@ -698,6 +703,7 @@
     <div id="tSettings" hidden></div>
     <div id="tRaffle" class="stack" hidden></div>
     <div id="tGuests" class="stack" hidden></div>
+    <div id="tInvites" class="stack" hidden></div>
 
     <!-- Backup & reset -->
     <div id="tData" class="stack" hidden>
@@ -760,5 +766,7 @@
 <script src="/admin-settings.js"></script>
 <script src="/admin-raffle.js"></script>
 <script src="/admin-guests.js"></script>
+<script src="/admin-invites.js"></script>
+<script src="/app-shell.js"></script>
 </body>
 </html>
