@@ -359,6 +359,10 @@
 
     checkin: () => {
       const c = draft.config.checkin;
+      // Features the client's plan doesn't include are shown switched off, with a note.
+      const pf = (ev.plan && ev.plan.features) || {};
+      const locked = ['checkin', 'nameTags'].filter((k) => pf[k] === false).map((k) => EG.FEATURES[k]);
+      const planNote = locked.length ? `<p class="notice info" style="margin:0">The ${esc(ev.plan.label)} plan doesn’t include ${esc(locked.map((x) => x.replace(/^Name/, 'name')).join(' or '))}. Contact us to upgrade.</p>` : '';
       const opt = (key, title, help, disabled) => `<label class="check" style="align-items:flex-start${disabled ? ';opacity:.55' : ''}"><input type="checkbox" data-ck="${key}"${c[key] ? ' checked' : ''}${disabled ? ' disabled' : ''}>
         <span><b style="display:block;font-weight:600">${title}</b><span style="color:var(--muted);font-size:.86rem">${help}</span></span></label>`;
       const summary = !c.enabled
@@ -367,9 +371,10 @@
       return `
       <section class="card stack">
         <h3>What happens at the venue</h3>
-        ${opt('enabled', 'Check attendees in at the venue', 'Staff record arrivals on the check-in page. Turn this off for events that only need a list of registrations.', false)}
+        ${planNote}
+        ${opt('enabled', 'Check attendees in at the venue', 'Staff record arrivals on the check-in page. Turn this off for events that only need a list of registrations.', !pf.checkin)}
         ${opt('qr', 'Send each registrant a QR pass', 'The QR code is scanned at the desk. Without it, staff look attendees up by name, and the email is a simple confirmation.', !c.enabled)}
-        ${opt('nameTags', 'Print a name tag at check-in', 'Prints on a label printer as each attendee checks in. Set up the tag in the Name tag section.', !c.enabled)}
+        ${opt('nameTags', `Print a name tag at check-in${pf.nameTags ? '' : ' (not in your plan)'}`, 'Prints on a label printer as each attendee checks in. Set up the tag in the Name tag section.', !c.enabled || !pf.nameTags)}
         ${opt('staffEdit', 'Let check-in staff correct registration details', 'Staff can fix a misspelled name, the wrong company or other answers at the desk, then reprint the name tag. Changes are saved straight away.', !c.enabled)}
         <p class="notice info" style="margin:4px 0 0">${esc(summary)}</p>
       </section>
@@ -782,7 +787,7 @@
           if (p.looksLikeApiToken) tips.push('The password starts with “Zoho-enczapikey”: that is the API token. Use the password from the SMTP tab instead.');
           if (p.hasSpaceInside) tips.push('The password has a space inside it. Copy it again from the SMTP tab.');
           if (p.cleaned) tips.push('Extra spaces, line breaks or quotation marks around a value were removed automatically.');
-          if (r.user !== 'emailapikey' && /zeptomail/i.test(r.host) && !r.user.includes('@')) tips.push('For ZeptoMail the username is usually exactly “emailapikey”.');
+          if (/zeptomail/i.test(r.host) && r.user !== 'emailapikey' && p.length > 60) tips.push('With a long ZeptoMail password, the username is usually exactly “emailapikey”.');
           out.innerHTML = `<div class="notice ${r.ok ? 'info' : 'warn'}" style="margin-top:8px">
             <b>${r.ok ? 'The email service accepted the login.' : 'The email service did not accept the login.'}</b>
             ${r.error ? `<p style="margin:.3rem 0 0">${esc(r.error)}</p>` : ''}

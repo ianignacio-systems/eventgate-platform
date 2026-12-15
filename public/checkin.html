@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-app="checkin">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -168,13 +168,18 @@
   }
 </style>
 <style id="pageSize">@page { size: 4in 3in; margin: 0; } :root { --tag-w: 4in; --tag-h: 3in; --tag-u: 3in; }</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/theme.css">
 </head>
 <body>
+<div class="egbar">
+  <div class="mini"><img src="/jupiter-logo.png" alt="Jupiter Systems"><span>EVENTGATE SYSTEM</span></div>
+  <span class="divider" aria-hidden="true"></span>
+  <div class="ttl"><b>Check-in</b><span id="evName" class="evname"></span></div>
+  <div class="count" id="count" hidden><b id="cIn">0</b> of <span id="cTotal">0</span> checked in</div>
+</div>
 <main class="wrap">
-  <header>
-    <div><p class="evname" id="evName"></p><h1>Check-in</h1></div>
-    <div class="count" id="count" hidden><b id="cIn">0</b> of <span id="cTotal">0</span> checked in</div>
-  </header>
 
   <form id="pinForm">
     <label for="pin">Staff PIN</label>
@@ -190,7 +195,7 @@
       <label><input type="checkbox" id="autoPrint"> Print name tag on check-in</label>
       <select id="tagSize" aria-label="Name tag size">
         <option value="4in 3in">4 × 3 in badge</option>
-        <option value="6in 4in">4 × 6 in label (shipping-label printers)</option>
+        <option value="150mm 100mm">4 × 6 in / 100 × 150 mm label (shipping-label printers)</option>
         <option value="4in 2in">4 × 2 in label</option>
         <option value="3.5in 2.25in">3.5 × 2.25 in label</option>
         <option value="90mm 55mm">90 × 55 mm card</option>
@@ -241,10 +246,6 @@
       <button class="btn btn-quiet" id="lock" type="button">Lock station</button>
     </div>
   </section>
-  <footer class="powered">
-    <span>Powered by</span>
-    <picture><source srcset="/jupiter-logo-light.png" media="(prefers-color-scheme: dark)"><img src="/jupiter-logo.png" alt="Jupiter Systems, Inc." width="76" height="24"></picture>
-  </footer>
 </main>
 
 <dialog id="editDlg" aria-labelledby="editTitle">
@@ -290,10 +291,16 @@
   // Each size is written wide (width first). Portrait swaps the sides; the rotation makes the
   // page the label turned sideways, for printers that feed labels that way. The browser's own Portrait /
   // Landscape choice has no effect here, because the page sets its exact size.
-  const OLD_SIZES = { 'A6 landscape': '148mm 105mm' };
+  const OLD_SIZES = { 'A6 landscape': '148mm 105mm', '6in 4in': '150mm 100mm' };
   function applySize() {
     const [a, b] = $('tagSize').value.split(' ');
     const portrait = $('tagOrient').value === 'portrait';
+    // Shipping-label printers feed the label tall. A wide page would be turned and cut by the printer, so a
+    // wide tag on that label is always rotated to stand up on it.
+    const tallLabel = $('tagSize').value === '150mm 100mm';
+    const noTurn = $('tagRotate').querySelector('option[value="0"]');
+    noTurn.disabled = tallLabel && $('tagOrient').value === 'landscape';
+    if (noTurn.disabled && $('tagRotate').value === '0') $('tagRotate').value = '90';
     const turn = $('tagRotate').value;
     const rotate = turn !== '0';
     document.documentElement.classList.toggle('left', turn === '270');

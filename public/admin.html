@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-app="admin">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,10 +7,10 @@
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="robots" content="noindex">
-<title>Event Registration System</title>
+<title>EventGate System</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg: #F2F2F2; --surface: #FFFFFF; --surface-2: #F5F5F5; --ink: #141414; --muted: #5C5C5C; --faint: #8C8C8C; --line: #D9D9D9; --grid: #EBEBEB;
@@ -339,7 +339,6 @@
   .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   /* When a tile is hidden (no emails, no companies), the last visible tile fills the row. */
   .tiles > #coTile:not([hidden]):has(+ #emailTile[hidden]) { grid-column: 1 / -1; }
-  .linkbtn { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; font-weight: 700; cursor: pointer; }
   .tile { background: var(--surface); border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; }
   .tile .label { color: var(--muted); font-weight: 600; font-size: .92rem; }
   .tile .value { font: 600 2.1rem/1.1 var(--body); }
@@ -427,30 +426,29 @@
   [data-charts="no"] #anAdd, [data-charts="no"] [data-act="remove"] { display: none !important; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
+<link rel="stylesheet" href="/theme.css">
 </head>
 <body>
 
 <!-- Sign in -->
 <main class="login" id="loginView" hidden>
   <form id="loginForm">
-    <h1>Event Registration System</h1>
-    <p>Sign in to manage your events or view your event dashboard.</p>
+    <div class="lockup"><img src="/jupiter-logo.png" alt="Jupiter Systems"><span class="name">EVENTGATE SYSTEM</span></div>
+    <h1>Sign in</h1>
+    <p>Manage your events or view your event dashboard.</p>
     <label for="user">Username</label>
     <input id="user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
     <label for="key">Password</label>
     <input id="key" type="password" autocomplete="current-password" required>
     <p class="err" id="loginErr" role="alert"></p>
     <button class="btn btn-primary" type="submit">Sign in</button>
-    <footer class="powered">
-      <span>Powered by</span>
-      <picture><source srcset="/jupiter-logo-light.png" media="(prefers-color-scheme: dark)"><img src="/jupiter-logo.png" alt="Jupiter Systems, Inc." width="76" height="24"></picture>
-    </footer>
   </form>
 </main>
 
 <!-- First sign-in with a temporary password -->
 <main class="login" id="pwView" hidden>
   <form id="pwForm" novalidate>
+    <div class="lockup"><img src="/jupiter-logo.png" alt="Jupiter Systems"><span class="name">EVENTGATE SYSTEM</span></div>
     <h1>Choose your password</h1>
     <p id="pwIntro">You signed in with a temporary password. Choose your own to continue.</p>
     <label for="pwCur">Temporary password</label>
@@ -463,29 +461,32 @@
     <p class="err" id="pwErr" role="alert"></p>
     <button class="btn btn-primary" type="submit">Save and continue</button>
     <button class="linkish" type="button" id="pwSignOut" style="align-self:center">Sign out</button>
-    <footer class="powered">
-      <span>Powered by</span>
-      <picture><source srcset="/jupiter-logo-light.png" media="(prefers-color-scheme: dark)"><img src="/jupiter-logo.png" alt="Jupiter Systems, Inc." width="76" height="24"></picture>
-    </footer>
   </form>
 </main>
 
-<div class="wrap" id="appView" hidden>
+<div class="app" id="appView" hidden>
+<aside class="side">
+  <a class="lockup" href="#/"><img src="/jupiter-logo.png" alt="Jupiter Systems"><span class="name">EVENTGATE SYSTEM</span></a>
+  <nav class="sidenav mainnav" id="mainnav" aria-label="Admin sections">
+    <a href="#/" data-nav="events"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Events</a>
+    <a href="#/users" data-nav="users" data-editor><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .7 3.2 2.5 3.6 5.2"/></svg>Accounts</a>
+    <a href="#/clients" data-nav="clients" data-owner><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M10 21v-4h4v4"/></svg>Clients</a>
+    <a href="/platform" data-owner><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Platform admin</a>
+  </nav>
+  <div class="side-foot" id="planLine" hidden></div>
+</aside>
+<div class="app-main">
   <header class="topbar">
-    <div class="brand">
-      <b>Event admin</b>
-      <nav class="mainnav" id="mainnav" aria-label="Admin sections">
-        <a href="#/" data-nav="events">Events</a>
-        <a href="#/users" data-nav="users" data-editor>Accounts</a>
-        <a href="#/clients" data-nav="clients" data-owner>Clients</a>
-      </nav>
-    </div>
+    <div class="crumb" id="crumb"></div>
     <div class="actions">
-      <span class="who"><span>Signed in as <b id="whoName"></b></span><span class="role-chip" id="whoRole"></span></span>
+      <span class="who"><span><b id="whoName"></b></span><span class="role-chip" id="whoRole"></span></span>
       <button class="btn btn-quiet btn-sm" id="myPw" type="button" hidden>Change password</button>
       <button class="btn btn-quiet btn-sm" id="signOut" type="button">Sign out</button>
+      <span class="avatar" id="whoAvatar" aria-hidden="true"></span>
     </div>
   </header>
+  <div class="wrap">
+    <div class="notice warn" id="billBanner" role="status" hidden style="margin:0 0 20px"></div>
 
   <!-- Events list -->
   <section id="vEvents" hidden>
@@ -564,7 +565,7 @@
         <div class="form-grid three">
           <div class="field"><label for="cName">Client name</label><input id="cName" type="text" maxlength="100" autocomplete="off" placeholder="e.g. Clark Development Corporation"></div>
           <div class="field"><label for="cContact">Contact (optional)</label><input id="cContact" type="text" maxlength="200" autocomplete="off" placeholder="e.g. Maria Santos, 0917 123 4567"></div>
-          <div class="field"><label for="cMax">Active event limit (optional)</label><input id="cMax" type="number" min="1" max="10000" inputmode="numeric" placeholder="No limit"><p class="help">Events that aren’t archived. Leave blank for no limit.</p></div>
+          <div class="field"><label for="cPlan">Plan</label><select id="cPlan"></select><p class="help" id="cPlanHelp"></p></div>
         </div>
         <div class="form-foot"><span></span><button class="btn btn-primary" type="submit">Add client</button></div>
         <p class="err" id="cErr" role="alert"></p>
@@ -575,7 +576,7 @@
       <p class="sub">Turning a client off signs out all its accounts and stops them signing in. Its registration pages keep working; set its events to Closed or Archived if they should stop too.</p>
       <div class="table-box">
         <table class="list">
-          <thead><tr><th scope="col">Client</th><th scope="col">Events</th><th scope="col">Accounts</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <thead><tr><th scope="col">Client</th><th scope="col">Plan</th><th scope="col">Events</th><th scope="col">Accounts</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
           <tbody id="clientRows"></tbody>
         </table>
       </div>
@@ -739,10 +740,8 @@
     </div>
   </section>
 
-  <footer class="powered">
-    <span>Powered by</span>
-    <picture><source srcset="/jupiter-logo-light.png" media="(prefers-color-scheme: dark)"><img src="/jupiter-logo.png" alt="Jupiter Systems, Inc." width="76" height="24"></picture>
-  </footer>
+  </div>
+</div>
 </div>
 
 <dialog class="dlg" id="dlg">

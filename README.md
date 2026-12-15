@@ -1,6 +1,12 @@
-# EventGate: Event Registration System
+# EventGate System
 
-**Version 1.1** · 23 October 2026 · Jupiter Systems, Inc.
+**Version 2.0** · Commercial edition · Jupiter Systems, Inc.
+
+What's new in 2.0:
+- A new light look across every page, with the Jupiter logo and "EVENTGATE SYSTEM", a side menu, and headers that stay in view while scrolling. Every button, drop-down and field is 44px tall (52px on the check-in tablet).
+- The **platform admin page** at `/platform`, for Jupiter staff only. It covers subscribers, plans and prices, event passes, free trials, statements of account with 12% VAT, recording GCash, Maya and bank payments, suspending and restoring access, an activity log, and Jupiter staff accounts.
+- **Self sign-up** at `/signup`: a 14-day free trial with every feature and 30 test guests.
+- From the JSI edition (1.1): the raffle audience screen with the shared prize wheel, the Waived status, resending unsent emails, and the email connection check.
 
 What's new in 1.1: up to 2 images per event, optimized automatically on upload; each image placed and sized on its own on the registration page, in the email and on the name tag; "the" before the event name in the email's closing line; clients with their own client administrators, who create and manage their own events and accounts; a raffle with a projector draw screen. Names, job titles, company names and the street address are capitalized automatically on the registration form ("juan dela cruz" becomes "Juan Dela Cruz"); each text field has a setting to turn this on or off. Check-in staff can correct a registrant's details at the desk (Edit details, then reprint the name tag; a changed email can receive the pass again); this can be turned off in the Check-in settings.
 
@@ -13,6 +19,9 @@ One system for many events. Each event gets its own registration page at `yourdo
 | `/admin` | Admin page. The administrator signs in with username `admin` (or `ADMIN_USERNAME`) and `ADMIN_KEY` as the password. |
 | `/<event>` | An event's registration page, e.g. `/cdc-bic`. |
 | `/<event>/checkin` | That event's check-in station (needs the event's staff PIN). Works with a USB/Bluetooth barcode scanner or a phone camera, and prints name tags. |
+| `/platform` | Platform admin page for Jupiter staff: subscribers, plans, statements, payments and access. |
+| `/signup` | Self sign-up for a 14-day free trial. |
+| `/<event>/raffle` and `/<event>/screen` | The raffle draw screen for the host, and the audience screen for the projector (raffle PIN). |
 | `/` | Opens the event you choose on the admin page (“… opens”), or a general page if none is chosen. |
 
 ## Admin page
@@ -35,18 +44,31 @@ One system for many events. Each event gets its own registration page at `yourdo
 
 **Dashboard** for each event: live check-ins and attendance, registrations per day, arrivals every 15 minutes, top companies, latest activity, an attendee list (select a person to see all their answers), Excel download, and an Analysis section for your own charts, including charts of custom fields.
 
-**Guest list** (event tab, an add-on): always available on the platform administrator's own events; for a client's events, the platform administrator switches it on per client (Clients › Edit › Guest list add-on). Upload a list of people (Excel or CSV with a name column, and optional tenure and tickets columns). With it turned on, only people on the list can register: they find and pick their own name on the registration page, each name registers once, and raffle tickets come from tenure in the list (one per full year, rounded, or the file's tickets column; at least 1). The confirmation email can show `{tenure}` and `{raffle_tickets}`. The tab shows who has registered, downloads the not-registered list, and can remove a registration made under the wrong name.
+## Plans and billing (platform admin page)
 
-**Backup & reset** for each event: reset check-ins after a rehearsal, delete all records, back up on demand, download or restore any backup, and archive or delete the event. A backup is always made first.
+Prices are in pesos, before 12% VAT, and are defined in one place: `PLANS` in `lib/shared.js`.
 
-**Signing out**: closing the admin page (the tab or the whole browser) signs the user out; refreshing the page does not. Sessions also end after 12 hours.
+| Plan | Price | Active events | Guests per event | Staff accounts | Name tags, raffle, charts | Guest list | No "Powered by" |
+|---|---|---|---|---|---|---|---|
+| Free trial (14 days) | Free | 1 | 30 | 2 | ✓ | ✓ | |
+| Basic event pass | ₱4,900 per event | 1 | 150 | 2 | | | |
+| Standard event pass | ₱12,900 per event | 1 | 500 | 3 | ✓ | | |
+| Premium event pass | ₱24,900 per event (+₱15 per extra guest) | 1 | 1,500 | 5 | ✓ | ✓ | |
+| Pro | ₱4,990 / month or ₱49,900 / year | 5 | 1,000 | 5 | ✓ | | |
+| Business | ₱12,990 / month or ₱129,900 / year | Unlimited | 5,000 | 20 | ✓ | ✓ | ✓ |
 
-**Accounts and clients**: three kinds of account.
-- **Platform administrator** (you): signs in as `admin` with ADMIN_KEY. Sees and manages everything: all events, all accounts, and the **Clients** page.
-- **Client administrator**: belongs to one client (a company you offer the platform to). Creates and manages that client's own events (settings, branding, form, email, name tags, check-in, backups, reports) and the client's accounts. Sees nothing of other clients.
-- **Viewer**: sees the dashboards of the events they're given, with optional Excel download and chart editing.
+Every plan includes QR check-in and the Excel report. Services such as on-site staff, equipment kits, setup and name tag labels go on a statement as extra lines.
 
-On the **Clients** page the platform administrator adds clients, can set a limit on how many events a client may have active (not archived), and can turn a client off, which signs out all its accounts. Each event belongs to one client or to Jupiter (no client); the platform administrator can move an event in its Settings.
+**How payment status works**
+- **Trial:** ends on its date. After that the client can sign in and look, but can't change anything, and their registration page closes.
+- **Event pass:** active until its paid-until date. The date is set when the statement is paid; use the event date plus about 30 days.
+- **Monthly or yearly:** 7 days of grace after the paid-until date, then **paused** until paid.
+- **Paused, ended or suspended:** client admins can't make changes and registration pages close. **Check-in, name tags and the raffle never stop**, so an event that is happening keeps working.
+- **Suspended:** the client's accounts can't sign in.
+
+**Statements:** numbered SOA-2026-0001 and up, with the subtotal, 12% VAT and the total. Open one to print it or save it as a PDF. Fill in the company address, TIN, billing email and payment instructions under **Staff and billing details** first. **Bill all due this week** creates statements for every subscription that renews within 7 days.
+
+**Jupiter staff accounts:** the main administrator (`admin` / `ADMIN_KEY`) adds staff accounts under **Staff and billing details**. Staff accounts open `/platform` only, not clients' events.
 
 ## Running it
 
@@ -76,3 +98,10 @@ Upload the new files over the old ones. On first start the server saves a copy o
 ## Data privacy
 
 The platform collects personal information, so in the Philippines it falls under the Data Privacy Act of 2012 (RA 10173). Each event's form asks for consent with a statement you can edit. Give each client their own user account limited to their events, turn accounts off after the event, and delete records and old backups when they are no longer needed.
+
+## To do next
+
+- Raffle wheel: fill the slots by raffle tickets, and change names while it spins (feedback from the JSI Year-End Party).
+- Email reminders before trial and subscription end dates; online payment (PayMongo or Xendit) instead of recording payments by hand.
+- Offline check-in, and a move to PostgreSQL with off-site backups (Maison standard).
+- Terms of Service and Privacy Policy pages; lawyer review.

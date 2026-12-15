@@ -118,6 +118,19 @@ function openDb(dbPath, env = process.env) {
   if (!cols('users').includes('role')) db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'viewer'");
   // Added in 1.1: optional features the platform administrator switches on per client.
   if (!cols('clients').includes('guest_list')) db.exec('ALTER TABLE clients ADD COLUMN guest_list INTEGER NOT NULL DEFAULT 0');
+  // Plans (2.0): each client has a plan, plus optional limits and features of its own (a special deal).
+  // Clients that existed before plans keep everything they had: they start on Business.
+  if (!cols('clients').includes('plan')) {
+    db.exec("ALTER TABLE clients ADD COLUMN plan TEXT NOT NULL DEFAULT 'starter'");
+    db.exec("UPDATE clients SET plan = 'business'");
+  }
+  if (!cols('clients').includes('limits')) db.exec("ALTER TABLE clients ADD COLUMN limits TEXT NOT NULL DEFAULT '{}'");
+  if (!cols('clients').includes('features')) {
+    db.exec("ALTER TABLE clients ADD COLUMN features TEXT NOT NULL DEFAULT '{}'");
+    db.exec(`UPDATE clients SET features = '{"guestList":true}' WHERE guest_list = 1`);
+  }
+  // The old per-client event limit becomes that client's own events limit.
+  db.exec(`UPDATE clients SET limits = json_object('events', max_events), max_events = NULL WHERE max_events IS NOT NULL AND limits = '{}'`);
   if (!cols('users').includes('client_id')) db.exec('ALTER TABLE users ADD COLUMN client_id INTEGER');
   if (!cols('events').includes('client_id')) db.exec('ALTER TABLE events ADD COLUMN client_id INTEGER');
   // Added later: raffle prizes (in draw order) and every draw made, kept as the raffle's record.
@@ -222,6 +235,23 @@ function openDb(dbPath, env = process.env) {
 
   // Added in 1.1: when staff last corrected a registration at the check-in desk.
   if (!cols('registrations').includes('edited_at')) db.exec('ALTER TABLE registrations ADD COLUMN edited_at TEXT');
+
+  // Added in 2.0: billing for the platform admin page (/platform).
+  // billing: 'complimentary' (no charge), 'trial', 'pass' (one event, paid once), 'monthly' or 'yearly'.
+  // price: pesos before VAT for one period or one pass. paid_until / trial_ends: dates (YYYY-MM-DD).
+  for (const [c, def] of [['billing', "TEXT NOT NULL DEFAULT 'complimentary'"], ['price', 'INTEGER'], ['paid_until', 'TEXT'], ['trial_ends', 'TEXT'], ['notes', "TEXT NOT NULL DEFAULT ''"], ['email', "TEXT NOT NULL DEFAULT ''"]]) {
+    if (!cols('clients').includes(c)) db.exec(`ALTER TABLE clients ADD COLUMN ${c} ${def}`);
+  }
+  // Billing statements: amounts in centavos; VAT is 12% of the subtotal.
+  db.exec(`CREATE TABLE IF NOT EXISTS statements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT NOT NULL UNIQUE, client_id INTEGER NOT NULL,
+    issued_at TEXT NOT NULL DEFAULT (datetime('now')), due_date TEXT, description TEXT NOT NULL,
+    items TEXT NOT NULL DEFAULT '[]', subtotal INTEGER NOT NULL, vat INTEGER NOT NULL, total INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'unpaid', extends_to TEXT, paid_at TEXT, paid_method TEXT, paid_ref TEXT, created_by TEXT)`);
+  // Every change on the platform admin page: who, what, when.
+  db.exec(`CREATE TABLE IF NOT EXISTS activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL DEFAULT (datetime('now')), who TEXT NOT NULL,
+    client_id INTEGER, text TEXT NOT NULL)`);
 
   return { db, dataDir, backupDir, uploadsDir, defaultCharts, slugify };
 }

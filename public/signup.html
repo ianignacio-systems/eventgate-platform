@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" data-app="admin">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>Start a free trial · EventGate System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 400 15px/1.5 var(--body); }
+  .login { min-height: 100vh; display: grid; place-items: center; padding: 32px 16px; background: var(--bg); }
+  .login form, .login .done { width: min(440px, 100%); background: var(--surface); display: flex; flex-direction: column; }
+  .done { border: 1px solid var(--line); border-radius: 18px; padding: 32px; gap: 12px; text-align: center; }
+  label { font-weight: 600; font-size: 14px; }
+  input { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); padding: 0 12px; width: 100%; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 18px; border: 0; font: 700 15px var(--body); cursor: pointer; text-decoration: none; }
+  .err { color: var(--error); margin: 0; font-size: 14px; } .err:empty { display: none; }
+  ul { margin: 0; padding-left: 1.2rem; color: var(--muted); font-size: 13.5px; text-align: left; }
+  .small { font-size: 13px; color: var(--muted); text-align: center; }
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+<main class="login">
+  <form id="f" novalidate>
+    <div class="lockup"><img src="/jupiter-logo.png" alt="Jupiter Systems"><span class="name">EVENTGATE SYSTEM</span></div>
+    <h1>Start a free trial</h1>
+    <p>14 days, every feature, up to 30 test guests. No payment needed.</p>
+    <label for="org">Organization</label><input id="org" autocomplete="organization" required>
+    <label for="name">Your name</label><input id="name" autocomplete="name" required>
+    <label for="email">Work email (your username)</label><input id="email" type="email" autocomplete="email" autocapitalize="none" required>
+    <label for="mobile">Mobile number</label><input id="mobile" type="tel" autocomplete="tel" placeholder="0917 123 4567">
+    <label for="pw">Password (at least 8 characters)</label><input id="pw" type="password" autocomplete="new-password" required>
+    <p class="err" id="err" role="alert"></p>
+    <button class="btn btn-primary" type="submit" id="go">Start my free trial</button>
+    <p class="small">Already have an account? <a href="/admin">Sign in</a></p>
+  </form>
+  <div class="done" id="done" hidden>
+    <div class="lockup"><img src="/jupiter-logo.png" alt="Jupiter Systems"><span class="name">EVENTGATE SYSTEM</span></div>
+    <h1 style="margin:0;font:800 1.4rem/1.2 var(--display)">Your trial is ready</h1>
+    <p style="margin:0;color:var(--muted)">Sign in with <b id="u"></b> and the password you chose. Your trial runs until <b id="until"></b>.</p>
+    <ul><li>Create your event and design the registration page.</li><li>Register a few test guests and try check-in, name tags and the raffle.</li><li>When you’re ready, contact us to choose an event pass or a plan.</li></ul>
+    <a class="btn btn-primary" href="/admin">Sign in</a>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  $('f').addEventListener('submit', async (e) => {
+    e.preventDefault(); $('err').textContent = ''; $('go').disabled = true;
+    try {
+      const r = await fetch('/api/signup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ organization: $('org').value.trim(), name: $('name').value.trim(), email: $('email').value.trim(), mobile: $('mobile').value.trim(), password: $('pw').value }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.message || 'Something went wrong. Try again.');
+      $('u').textContent = j.username;
+      $('until').textContent = new Date(`${j.trialEnds}T00:00:00Z`).toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+      $('f').hidden = true; $('done').hidden = false;
+    } catch (err) { $('err').textContent = err.message; }
+    finally { $('go').disabled = false; }
+  });
+</script>
+</body>
+</html>

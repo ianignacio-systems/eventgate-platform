@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en" data-app="platform">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<title>Platform admin · EventGate System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 400 14.5px/1.45 var(--body); }
+  h1 { margin: 0; font: 800 26px/1.15 var(--display); letter-spacing: -.02em; }
+  h2 { margin: 0; font: 700 16px/1.3 var(--display); }
+  .sub { margin: 4px 0 0; color: var(--muted); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; border: 1px solid transparent; font: 600 14px var(--body); cursor: pointer; white-space: nowrap; text-decoration: none; color: var(--ink); background: transparent; }
+  .btn-danger { background: var(--error-bg); color: var(--error); border-color: #F1B8B8; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  input, select, textarea { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); padding: 0 12px; width: 100%; }
+  textarea { padding: 10px 12px; min-height: 90px; resize: vertical; }
+  label.f { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 13.5px; }
+  label.f .help { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  label.f input, label.f select, label.f textarea { font-weight: 400; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } }
+  .head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 20px; }
+  .head > div:first-child { margin-right: auto; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+  @media (max-width: 1000px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .tile { padding: 16px 18px; display: flex; flex-direction: column; gap: 4px; }
+  .tile .l { color: var(--muted); font-size: 13px; font-weight: 500; }
+  .tile .v { font: 800 26px/1.15 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .tile .n { font-size: 12.5px; color: var(--muted); }
+  .card { overflow: hidden; }
+  .card > .pad { padding: 18px 20px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .chip-btn { min-height: var(--ctl); padding: 0 14px; border-radius: 99px; border: 1px solid var(--line-strong); background: var(--surface); font: 500 13px var(--body); color: var(--ink); cursor: pointer; }
+  .chip-btn[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 600; }
+  .chip-btn.bad { background: var(--error-bg); color: var(--error); border-color: #F1B8B8; }
+  .chip-btn.bad[aria-pressed="true"] { background: var(--error); color: #fff; border-color: var(--error); }
+  .tbl-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #F8F9FB; text-align: left; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 12px 10px; white-space: nowrap; position: sticky; top: 0; }
+  th:first-child, td:first-child { padding-left: 20px; } th:last-child, td:last-child { padding-right: 20px; }
+  td { padding: 12px 10px; border-top: 1px solid #F0F1F4; vertical-align: top; }
+  td .s { display: block; font-size: 12.5px; color: var(--muted); }
+  td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.pick { cursor: pointer; } tr.pick:hover td { background: #FAFAFB; } tr.sel td { background: #FFF8F8; }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; background: #EEF0F4; color: #3A3F4B; }
+  .b-active, .b-paid, .b-complimentary { background: var(--ok-bg); color: var(--ok); }
+  .b-trial, .b-unpaid-first { background: #EEF0F4; color: #3A3F4B; }
+  .b-past_due, .b-unpaid { background: var(--warn-bg); color: var(--warn); }
+  .b-paused, .b-ended, .b-expired, .b-suspended { background: var(--error-bg); color: var(--error); }
+  .b-void { background: #EEF0F4; color: var(--muted); text-decoration: line-through; }
+  .split { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .split > .main { flex: 999 1 560px; min-width: 0; }
+  .split > .panel { flex: 1 1 340px; max-width: 400px; padding: 20px; display: flex; flex-direction: column; gap: 16px; position: sticky; top: calc(var(--header-h) + 16px); }
+  .panel .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kv { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid #F0F1F4; }
+  .kv:first-of-type { border-top: 0; }
+  .kv span:first-child { color: var(--muted); }
+  .sect { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 4px 0 2px; }
+  .empty { padding: 40px 20px; text-align: center; color: var(--muted); }
+  .note { padding: 12px 14px; border-radius: 10px; background: var(--warn-bg); color: #5C3A00; font-size: 13px; }
+  .note.ok { background: var(--ok-bg); color: var(--ok); }
+  .err { color: var(--error); margin: 0; font-size: 13.5px; } .err:empty { display: none; }
+  .who { font-size: 13px; color: var(--muted); }
+  .feat { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: var(--ctl); }
+  .feat select { width: auto; min-width: 120px; }
+  .login { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg); }
+  .login form { width: min(400px, 100%); background: var(--surface); display: flex; flex-direction: column; }
+  .login label { font-weight: 600; font-size: 14px; }
+  .login .lockup { gap: 12px; }
+  dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 0; border-radius: 16px; padding: 0; background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+  dialog::backdrop { background: rgba(22,24,29,.45); }
+  dialog form { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+  dialog .grid2 { row-gap: 16px; }
+  dialog h2 { font-size: 19px; }
+  dialog .foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+  .lines { display: flex; flex-direction: column; gap: 8px; }
+  .line { display: grid; grid-template-columns: minmax(0, 1fr) 80px 130px 44px; gap: 8px; align-items: center; }
+  .totals { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; font-variant-numeric: tabular-nums; }
+  .totals div { display: flex; justify-content: space-between; } .totals .g { font-weight: 800; border-top: 1px solid var(--line-strong); margin-top: 6px; padding-top: 6px; }
+  .pw-box { font: 700 18px/1 ui-monospace, Menlo, monospace; background: var(--surface-2); padding: 12px; border-radius: 10px; text-align: center; letter-spacing: .06em; user-select: all; }
+  .plans th, .plans td { text-align: center; } .plans th:first-child, .plans td:first-child { text-align: left; }
+  .yes { color: var(--ok); font-weight: 700; } .no { color: var(--faint); }
+  td a, .kv a { color: var(--red-ink); font-weight: 600; }
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+
+<main class="login" id="loginView" hidden>
+  <form id="loginForm">
+    <div class="lockup"><img src="/jupiter-logo.png" alt="Jupiter Systems"><span class="name">EVENTGATE SYSTEM</span><span class="tag">PLATFORM ADMIN</span></div>
+    <h1>Sign in</h1>
+    <p>For Jupiter staff only.</p>
+    <label for="user">Username</label>
+    <input id="user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="key">Password</label>
+    <input id="key" type="password" autocomplete="current-password" required>
+    <p class="err" id="loginErr" role="alert"></p>
+    <button class="btn btn-primary" type="submit">Sign in</button>
+  </form>
+</main>
+
+<main class="login" id="pwView" hidden>
+  <form id="pwForm" novalidate>
+    <div class="lockup"><img src="/jupiter-logo.png" alt="Jupiter Systems"><span class="name">EVENTGATE SYSTEM</span><span class="tag">PLATFORM ADMIN</span></div>
+    <h1>Choose your password</h1>
+    <p>You signed in with a temporary password. Choose your own to continue.</p>
+    <label for="pwCur">Temporary password</label><input id="pwCur" type="password" autocomplete="current-password">
+    <label for="pwNew">New password (at least 8 characters)</label><input id="pwNew" type="password" autocomplete="new-password">
+    <p class="err" id="pwErr" role="alert"></p>
+    <button class="btn btn-primary" type="submit">Save and continue</button>
+  </form>
+</main>
+
+<div class="app" id="appView" hidden>
+  <aside class="side">
+    <a class="lockup" href="#/"><img src="/jupiter-logo.png" alt="Jupiter Systems"><span class="name">EVENTGATE SYSTEM</span><span class="tag">PLATFORM ADMIN</span></a>
+    <nav class="sidenav" aria-label="Platform admin">
+      <a href="#/" data-nav="subs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M10 21v-4h4v4"/></svg>Subscribers</a>
+      <a href="#/billing" data-nav="billing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>Billing and payments</a>
+      <a href="#/plans" data-nav="plans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Plans and prices</a>
+      <a href="#/activity" data-nav="activity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg>Activity log</a>
+      <a href="#/settings" data-nav="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M17 11l2 2 4-4"/></svg>Staff and billing details</a>
+      <a href="/admin" data-owner><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Event admin</a>
+    </nav>
+    <p class="side-foot">Only Jupiter staff can open this page. Clients never see it.</p>
+  </aside>
+  <div class="app-main">
+    <header class="topbar">
+      <label class="f" style="flex:0 1 380px;flex-direction:row;align-items:center;gap:8px;border:1px solid var(--line-strong);border-radius:var(--radius);padding:0 12px;min-height:var(--ctl);color:var(--muted)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span class="visually-hidden" style="position:absolute;left:-9999px">Search subscribers</span>
+        <input id="search" type="search" placeholder="Search clients, contacts or statements" style="border:0;padding:0;min-height:calc(var(--ctl) - 2px);box-shadow:none">
+      </label>
+      <div class="actions" style="display:flex;align-items:center;gap:10px">
+        <span class="who" id="whoName"></span>
+        <button class="btn btn-quiet" type="button" id="signOut">Sign out</button>
+        <span class="avatar" id="whoAvatar" aria-hidden="true"></span>
+      </div>
+    </header>
+    <div class="wrap" id="view"></div>
+  </div>
+</div>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm" novalidate>
+  <h2 id="dlgTitle"></h2><div id="dlgBody"></div><p class="err" id="dlgErr" role="alert"></p>
+  <div class="foot"><button class="btn btn-quiet" type="button" id="dlgCancel">Cancel</button><button class="btn btn-primary" type="submit" id="dlgOk">Save</button></div>
+</form></dialog>
+
+<script src="/shared.js"></script>
+<script src="/platform.js"></script>
+</body>
+</html>

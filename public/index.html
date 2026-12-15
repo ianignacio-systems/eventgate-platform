@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-app="public">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -187,6 +187,7 @@
   @media (max-width: 560px) { form { grid-template-columns: 1fr; } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
+<link rel="stylesheet" href="/theme.css">
 </head>
 <body>
 <main class="wrap" id="wrap">
@@ -255,7 +256,7 @@
   <div class="img-row img-bottom" id="imgBottom"></div>
   <footer class="powered">
     <span>Powered by</span>
-    <img src="/jupiter-logo.png" alt="Jupiter Systems, Inc." width="76" height="24">
+    <img src="/jupiter-logo.png" alt="Jupiter Systems" width="66" height="24"><b class="egname">EVENTGATE SYSTEM</b>
   </footer>
 </main>
 
@@ -545,6 +546,7 @@
       if (r.status === 404) return notFound();
       if (!r.ok) throw new Error(r.status);
       ev = await r.json();
+      if (ev.poweredBy === false) document.querySelectorAll('.powered').forEach((el) => { el.hidden = true; });
       render();
     } catch {
       showNotice('Registration is unavailable right now.', 'The server could not be reached. Refresh the page in a minute.', true);

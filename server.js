@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const platform = require('./platform');
 const QRCode = require('qrcode');
 const ExcelJS = require('exceljs');
 const sharp = require('sharp');
@@ -70,12 +71,51 @@ function withImageDims(config) {
   b.logo2Dims = fileDims(b.logo2);
   return config;
 }
+// ---------------------------------------------------------------- plans
+// What a client's subscription includes: its plan plus any limits or features of its own.
+const planRowQ = db.prepare('SELECT plan, limits, features FROM clients WHERE id = ?');
+const parseJson = (t) => { try { const v = JSON.parse(t || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+function planOf(clientId) {
+  if (!clientId) return EG.UNLIMITED;
+  const c = planRowQ.get(clientId);
+  return c ? EG.effectivePlan(c.plan, parseJson(c.limits), parseJson(c.features)) : EG.effectivePlan('basic');
+}
+// Features the plan doesn't include are switched off wherever the event is used (pages, emails, check-in,
+// raffle). The saved settings are kept, so they come back if the client upgrades.
+function applyPlan(config, plan) {
+  const f = plan.features;
+  if (!f.checkin) config.checkin = { ...config.checkin, enabled: false, qr: false, nameTags: false, staffEdit: false };
+  if (!f.nameTags) config.checkin = { ...config.checkin, nameTags: false };
+  if (!f.raffle) config.raffle = { ...config.raffle, enabled: false };
+  if (!f.guestList) config.guestList = { ...config.guestList, enabled: false };
+  if (!config.checkin.enabled) config.raffle = { ...config.raffle, pool: 'registered' };
+  return config;
+}
 function loadEvent(row) {
   if (!row) return null;
   let config;
   try { config = withImageDims(EG.sanitizeConfig(JSON.parse(row.config))); } catch { config = EG.defaultConfig(); }
-  return { id: row.id, slug: row.slug, status: row.status, staffPin: row.staff_pin, config, createdAt: row.created_at, clientId: row.client_id || null };
+  const plan = planOf(row.client_id);
+  return { id: row.id, slug: row.slug, status: row.status, staffPin: row.staff_pin, config: applyPlan(config, plan), plan, createdAt: row.created_at, clientId: row.client_id || null };
 }
+// Saving an event never overwrites the stored settings of features its plan doesn't include
+// (they are shown as off), so an upgrade brings them back as they were.
+function keepLocked(eventId, config) {
+  const row = evQ.byId.get(eventId);
+  if (!row) return config;
+  const raw = parseJson(row.config), f = planOf(row.client_id).features;
+  if (!f.checkin && raw.checkin) config.checkin = raw.checkin;
+  else if (!f.nameTags && raw.checkin) config.checkin = { ...config.checkin, nameTags: raw.checkin.nameTags !== false };
+  if (!f.raffle && raw.raffle) config.raffle = raw.raffle;
+  else if (!f.checkin && raw.raffle) config.raffle = { ...config.raffle, pool: raw.raffle.pool || config.raffle.pool };
+  if (!f.guestList && raw.guestList) config.guestList = raw.guestList;
+  return config;
+}
+const evUpdate = (args) => evQ.update.run({ ...args, config: JSON.stringify(keepLocked(args.id, JSON.parse(args.config))) });
+// Payment status of an event's client (see platform.js). Jupiter's own events (no client) never stop.
+const billingFor = (clientId) => (clientId ? platform.billingOf(db.prepare('SELECT * FROM clients WHERE id = ?').get(clientId)) : { status: 'none', blocks: false });
+const FEATURE_PHRASE = { checkin: 'QR check-in', nameTags: 'name tag printing', raffle: 'the raffle', report: 'the Excel report', charts: 'custom dashboard charts', guestList: 'the guest list' };
+const planBlocked = (res, feature, plan) => res.status(403).json({ message: `The ${plan.label} plan doesn’t include ${FEATURE_PHRASE[feature] || feature}. Contact us to upgrade.`, plan: plan.key, feature });
 const eventById = (id) => loadEvent(evQ.byId.get(Number(id)));
 const eventBySlug = (slug) => loadEvent(evQ.bySlug.get(String(slug || '').toLowerCase()));
 const homeEvent = () => { const s = getSetting('home_event'); return s ? eventBySlug(s) : null; };
@@ -174,10 +214,12 @@ const testMailLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, handler
 function publicEvent(ev) {
   const c = ev.config;
   const counts = q.counts.get(ev.id);
+  const billingClosed = ev.status === 'open' && billingFor(ev.clientId).blocks;
   return {
     slug: ev.slug,
-    status: ev.status,
-    full: Boolean(c.details.capacity && counts.total >= c.details.capacity),
+    status: billingClosed ? 'closed' : ev.status,
+    poweredBy: !ev.clientId || !ev.plan.features.whiteLabel, // Jupiter's own events always show it
+    full: Boolean((c.details.capacity && counts.total >= c.details.capacity) || (ev.plan.limits.registrations && counts.total >= ev.plan.limits.registrations)),
     details: { name: c.details.name, date: c.details.date, venue: c.details.venue, organizer: c.details.organizer, intro: c.details.intro },
     branding: c.branding,
     form: {
@@ -210,6 +252,7 @@ function handleEvent(req, res) {
 async function handleRegister(req, res) {
   const ev = eventForPublic(req);
   if (!ev) return notFound(res);
+  if (billingFor(ev.clientId).blocks) return res.status(403).json({ message: 'Registration is closed.', closed: true });
   const c = ev.config;
   if (ev.status !== 'open') return res.status(403).json({ message: ev.status === 'archived' ? 'This event has ended.' : c.form.closedMessage, closed: true });
 
@@ -243,6 +286,11 @@ async function handleRegister(req, res) {
   };
   const existing = values.email ? q.byEmail.get(ev.id, values.email) : guest ? null : q.byNameContact.get(ev.id, fullName, values.contact_number || '');
   if (existing) return alreadyRegistered(existing);
+  const planMax = ev.plan.limits.registrations;
+  if (planMax && q.counts.get(ev.id).total >= planMax) {
+    console.warn(`[plan] Event "${ev.slug}" reached its plan's limit of ${planMax} registrations.`);
+    return res.status(403).json({ message: 'Sorry, registration is full.', closed: true });
+  }
   if (c.details.capacity && q.counts.get(ev.id).total >= c.details.capacity) {
     return res.status(403).json({ message: 'Sorry, this event is full.', closed: true });
   }
@@ -453,8 +501,10 @@ const clientQ = {
   list: db.prepare('SELECT * FROM clients ORDER BY name COLLATE NOCASE'),
   byId: db.prepare('SELECT * FROM clients WHERE id = ?'),
   byName: db.prepare('SELECT * FROM clients WHERE name = ?'),
-  insert: db.prepare('INSERT INTO clients (name, contact, max_events) VALUES (?, ?, ?)'),
-  update: db.prepare('UPDATE clients SET name = @name, contact = @contact, active = @active, max_events = @max_events, guest_list = @guest_list WHERE id = @id'),
+  insert: db.prepare('INSERT INTO clients (name, contact, plan, limits) VALUES (?, ?, ?, ?)'),
+  update: db.prepare('UPDATE clients SET name = @name, contact = @contact, active = @active, plan = @plan, limits = @limits, features = @features WHERE id = @id'),
+  regsThisMonth: db.prepare("SELECT COUNT(*) AS n FROM registrations r JOIN events e ON e.id = r.event_id WHERE e.client_id = ? AND r.created_at >= date('now', 'start of month')"),
+  biggestEvent: db.prepare("SELECT MAX(n) AS n FROM (SELECT COUNT(*) AS n FROM registrations r JOIN events e ON e.id = r.event_id WHERE e.client_id = ? AND e.status != 'archived' GROUP BY r.event_id)"),
   remove: db.prepare('DELETE FROM clients WHERE id = ?'),
   eventIds: db.prepare('SELECT id FROM events WHERE client_id = ?'),
   activeEvents: db.prepare("SELECT COUNT(*) AS n FROM events WHERE client_id = ? AND status != 'archived'"),
@@ -467,10 +517,11 @@ function clientLimitProblem(clientId, exceptEventId) {
   const c = clientQ.byId.get(clientId);
   if (!c) return 'That client was not found.';
   if (!c.active) return `${c.name} is turned off. Turn the client on first.`;
-  if (c.max_events) {
+  const max = planOf(c.id).limits.events;
+  if (max) {
     let n = clientQ.activeEvents.get(c.id).n;
     if (exceptEventId) { const row = evQ.byId.get(exceptEventId); if (row && row.client_id === c.id && row.status !== 'archived') n -= 1; }
-    if (n >= c.max_events) return `${c.name} can have up to ${c.max_events} active ${c.max_events === 1 ? 'event' : 'events'}. Archive one first, or ask the platform administrator to raise the limit.`;
+    if (n >= max) return `${c.name}’s plan (${planOf(c.id).label}) includes up to ${max} active ${max === 1 ? 'event' : 'events'}. Archive one first, or upgrade the plan.`;
   }
   return '';
 }
@@ -497,6 +548,7 @@ const OWNER = { role: 'owner', id: 0, name: 'Administrator', username: OWNER_USE
 // The signed-in account for a user row, or null when it (or its client) is turned off.
 function authForUser(u) {
   if (!u || !u.active) return null;
+  if (u.role === 'platform') return { role: 'platform', id: u.id, name: u.name, username: u.username, canExport: false, canCharts: false, mustChange: Boolean(u.must_change_pw), clientId: null, clientName: '', eventIds: [] };
   const client = u.client_id ? clientQ.byId.get(u.client_id) : null;
   if (u.client_id && (!client || !client.active)) return null;
   const manager = u.role === 'manager' && Boolean(client);
@@ -574,7 +626,12 @@ const requireEditor = (req, res, next) => {
   req.auth = getAuth(req);
   if (!req.auth) return res.status(401).json({ message: 'Sign in to continue.' });
   if (req.auth.mustChange) return mustChangeFirst(res);
-  return isEditor(req.auth) ? next() : res.status(403).json({ message: 'Your account can view dashboards but not change events. Ask your administrator.' });
+  if (!isEditor(req.auth)) return res.status(403).json({ message: 'Your account can view dashboards but not change events. Ask your administrator.' });
+  if (req.auth.role === 'manager' && req.method !== 'GET') {
+    const bill = billingFor(req.auth.clientId);
+    if (bill.blocks) return res.status(402).json({ message: bill.message || 'Your account is paused. Contact Jupiter Systems.', billing: bill.status });
+  }
+  next();
 };
 // Loads :id as req.ev, for anyone allowed to see that event.
 const withEvent = (req, res, next) => {
@@ -583,7 +640,12 @@ const withEvent = (req, res, next) => {
   req.ev = ev;
   next();
 };
-const publicUser = (a) => ({ name: a.name, username: a.username, role: a.role, canExport: a.canExport, canCharts: a.canCharts, mustChange: Boolean(a.mustChange), clientName: a.clientName || '' });
+const publicUser = (a) => {
+  const plan = a.clientId ? planOf(a.clientId) : null;
+  return { name: a.name, username: a.username, role: a.role, canExport: a.canExport, canCharts: a.canCharts, mustChange: Boolean(a.mustChange), clientName: a.clientName || '',
+    plan: plan && { key: plan.key, label: plan.label, limits: plan.limits, features: plan.features },
+    billing: a.clientId ? (({ status, label, message }) => ({ status, label, message: message || '' }))(billingFor(a.clientId)) : null };
+};
 
 app.post('/api/admin/login', adminKeyLimiter, (req, res) => {
   const b = req.body || {};
@@ -679,6 +741,10 @@ app.post('/api/admin/users', requireEditor, (req, res) => {
   if (role === 'manager' && !clientId) return res.status(422).json({ message: 'Choose the client this administrator belongs to.', field: 'client' });
   const events = role === 'viewer' ? idList(b.events) : [];
   if (role === 'viewer') { const p = eventsProblem(req.auth, clientId, events); if (p) return res.status(422).json({ message: p, field: 'events' }); }
+  if (clientId) {
+    const plan = planOf(clientId), max = plan.limits.accounts;
+    if (max && clientQ.users.get(clientId).n >= max) return res.status(422).json({ message: `The ${plan.label} plan includes up to ${max} accounts. Remove one first, or upgrade the plan.` });
+  }
   const id = userQ.insert.run({ name, username, password_hash: hashPassword(b.password), can_export: b.canExport === false ? 0 : 1, can_charts: b.canCharts ? 1 : 0, role, client_id: clientId }).lastInsertRowid;
   if (role === 'viewer') setUserEvents(id, events);
   res.status(201).json(userOut(userQ.byId.get(id)));
@@ -741,12 +807,37 @@ app.delete('/api/admin/users/:uid', requireEditor, (req, res) => {
 // ---- clients (platform administrator only)
 function clientOut(c) {
   const users = clientQ.users.get(c.id);
+  const plan = planOf(c.id);
   return {
-    id: c.id, name: c.name, contact: c.contact, active: Boolean(c.active), maxEvents: c.max_events || null,
-    guestList: Boolean(c.guest_list),
+    id: c.id, name: c.name, contact: c.contact, active: Boolean(c.active),
+    plan: plan.key, planLabel: plan.label, limits: plan.limits, features: plan.features,
+    ownLimits: parseJson(c.limits), ownFeatures: parseJson(c.features),
+    maxEvents: plan.limits.events, guestList: plan.features.guestList,
     activeEvents: clientQ.activeEvents.get(c.id).n, events: clientQ.allEvents.get(c.id).n,
     users: users.n || 0, managers: users.managers || 0, createdAt: sqlTimeToIso(c.created_at),
+    usage: { registrationsThisMonth: clientQ.regsThisMonth.get(c.id).n, biggestEvent: clientQ.biggestEvent.get(c.id).n || 0 },
   };
+}
+// A client's own limits (a special deal): a whole number, blank for the plan's, or "none" for no limit.
+function ownLimitsOf(input, current) {
+  const out = { ...current };
+  for (const k of Object.keys(EG.PLAN_LIMITS)) {
+    if (!input || input[k] === undefined) continue;
+    const v = input[k];
+    if (v === '' || v === null) delete out[k];
+    else if (v === 'none') out[k] = null;
+    else if (Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) <= 1000000) out[k] = Number(v);
+    else return { error: `${EG.PLAN_LIMITS[k]}: enter a whole number, leave it blank for the plan's limit, or choose no limit.` };
+  }
+  return { value: out };
+}
+function ownFeaturesOf(input, current) {
+  const out = { ...current };
+  for (const k of Object.keys(EG.FEATURES)) {
+    if (!input || input[k] === undefined) continue;
+    if (input[k] === true || input[k] === false) out[k] = input[k]; else delete out[k];
+  }
+  return out;
 }
 const maxEventsOf = (v) => (v === null || v === '' || v === undefined ? null : Number.isInteger(Number(v)) && Number(v) > 0 && Number(v) <= 10000 ? Number(v) : NaN);
 app.get('/api/admin/clients', requireEditor, (req, res) => {
@@ -760,14 +851,15 @@ app.post('/api/admin/clients', requireOwner, (req, res) => {
   if (clientQ.byName.get(name)) return res.status(409).json({ message: 'A client with that name already exists.', field: 'name' });
   const max = maxEventsOf(b.maxEvents);
   if (Number.isNaN(max)) return res.status(422).json({ message: 'Enter the event limit as a whole number, or leave it blank for no limit.', field: 'maxEvents' });
-  const id = clientQ.insert.run(name, String(b.contact || '').trim().slice(0, 200), max).lastInsertRowid;
+  const plan = EG.PLANS[b.plan] && b.plan !== 'starter' ? b.plan : 'basic';
+  const id = clientQ.insert.run(name, String(b.contact || '').trim().slice(0, 200), plan, JSON.stringify(max ? { events: max } : {})).lastInsertRowid;
   res.status(201).json(clientOut(clientQ.byId.get(id)));
 });
 app.patch('/api/admin/clients/:cid', requireOwner, (req, res) => {
   const c = clientQ.byId.get(Number(req.params.cid));
   if (!c) return res.status(404).json({ message: 'That client was not found.' });
   const b = req.body || {};
-  const next = { id: c.id, name: c.name, contact: c.contact, active: c.active, max_events: c.max_events, guest_list: c.guest_list };
+  const next = { id: c.id, name: c.name, contact: c.contact, active: c.active, plan: c.plan, limits: c.limits, features: c.features };
   if (b.name !== undefined) {
     const name = String(b.name).replace(/\s+/g, ' ').trim();
     if (name.length < 2 || name.length > 100) return res.status(422).json({ message: 'Enter a client name of 2 to 100 characters.' });
@@ -776,13 +868,17 @@ app.patch('/api/admin/clients/:cid', requireOwner, (req, res) => {
     next.name = name;
   }
   if (b.contact !== undefined) next.contact = String(b.contact || '').trim().slice(0, 200);
-  if (b.maxEvents !== undefined) {
-    const max = maxEventsOf(b.maxEvents);
-    if (Number.isNaN(max)) return res.status(422).json({ message: 'Enter the event limit as a whole number, or leave it blank for no limit.' });
-    next.max_events = max;
+  if (b.plan !== undefined) {
+    if (!EG.PLANS[b.plan]) return res.status(422).json({ message: 'Choose a plan.' });
+    next.plan = b.plan;
   }
+  if (b.ownLimits !== undefined) {
+    const r = ownLimitsOf(b.ownLimits, parseJson(c.limits));
+    if (r.error) return res.status(422).json({ message: r.error });
+    next.limits = JSON.stringify(r.value);
+  }
+  if (b.ownFeatures !== undefined) next.features = JSON.stringify(ownFeaturesOf(b.ownFeatures, parseJson(c.features)));
   if (b.active !== undefined) next.active = b.active ? 1 : 0;
-  if (b.guestList !== undefined) next.guest_list = b.guestList ? 1 : 0;
   clientQ.update.run(next);
   bus.emit('change', { type: 'sessions' }); // turning a client off signs its accounts out
   res.json(clientOut(clientQ.byId.get(c.id)));
@@ -797,7 +893,7 @@ app.delete('/api/admin/clients/:cid', requireOwner, (req, res) => {
 });
 
 // ---------------------------------------------------------------- events (administrator)
-const RESERVED = new Set(['admin', 'checkin', 'api', 'uploads', 'shared', 'shared.js', 'assets', 'static', 'login', 'logout', 'www', 'app', 'e', 'events', 'favicon', 'robots', 'health']);
+const RESERVED = new Set(['platform', 'signup', 'theme.css', 'admin', 'checkin', 'api', 'uploads', 'shared', 'shared.js', 'assets', 'static', 'login', 'logout', 'www', 'app', 'e', 'events', 'favicon', 'robots', 'health']);
 for (const f of fs.readdirSync(PUBLIC_DIR)) RESERVED.add(f.toLowerCase()).add(f.toLowerCase().replace(/\.[^.]+$/, ''));
 function slugProblem(slug, exceptId) {
   if (!/^[a-z0-9](?:[a-z0-9-]{1,48}[a-z0-9])$/.test(slug)) return 'Use 3 to 50 lowercase letters, numbers and dashes for the web address (no spaces).';
@@ -817,6 +913,7 @@ function eventSummary(ev, auth, clients) {
     registered: c.total, checkedIn: c.checkedIn, capacity: ev.config.details.capacity,
     isHome: getSetting('home_event') === ev.slug, createdAt: sqlTimeToIso(ev.createdAt), checkin: ev.config.checkin.enabled,
     guestListAllowed: guestListAllowed(ev),
+    plan: { key: ev.plan.key, label: ev.plan.label, limits: ev.plan.limits, features: ev.plan.features },
   };
 }
 
@@ -909,7 +1006,7 @@ app.put('/api/admin/events/:id', requireEditor, withEvent, (req, res) => {
       if (config.branding[k] && !fs.existsSync(path.join(uploadsDir, path.basename(config.branding[k])))) config.branding[k] = ev.config.branding[k];
     }
   }
-  evQ.update.run({ id: ev.id, slug, status, staff_pin: pin, config: JSON.stringify(config) });
+  evUpdate({ id: ev.id, slug, status, staff_pin: pin, config: JSON.stringify(config) });
   if (clientId !== ev.clientId) {
     db.prepare('UPDATE events SET client_id = ? WHERE id = ?').run(clientId, ev.id);
     // viewers of another client lose access to it
@@ -1043,6 +1140,7 @@ app.post('/api/admin/events/:id/emails/resend', requireEditor, withEvent, async 
 });
 
 app.get('/api/admin/email-check', testMailLimiter, requireOwner, async (req, res) => res.json(await checkConnection()));
+
 
 // Which event opens at the main address (and /checkin).
 app.get('/api/admin/platform', requireEditor, (req, res) => res.json({ homeEvent: req.auth.role === 'owner' ? getSetting('home_event') : '', senderAddress: senderAddress(), smtp: Boolean(process.env.SMTP_HOST) }));
@@ -1224,6 +1322,7 @@ const raffleChanged = (ev) => bus.emit('change', { type: 'raffle', eventId: ev.i
 app.get('/api/admin/events/:id/raffle', ...evOwner$, (req, res) => res.json({ ...raffleState(req.ev), pin: req.ev.config.raffle.pin, slug: req.ev.slug, checkin: req.ev.config.checkin.enabled }));
 app.put('/api/admin/events/:id/raffle/settings', ...evOwner$, (req, res) => {
   const ev = req.ev, b = req.body || {};
+  if (!ev.plan.features.raffle) return planBlocked(res, 'raffle', ev.plan);
   const r = { ...ev.config.raffle };
   if (b.enabled !== undefined) r.enabled = Boolean(b.enabled);
   if (b.pool !== undefined) r.pool = b.pool === 'registered' || !ev.config.checkin.enabled ? 'registered' : 'checkedIn';
@@ -1237,7 +1336,7 @@ app.put('/api/admin/events/:id/raffle/settings', ...evOwner$, (req, res) => {
   }
   if (r.enabled && !r.pin) r.pin = String(crypto.randomInt(100000, 999999));
   const config = { ...ev.config, raffle: r };
-  evQ.update.run({ id: ev.id, slug: ev.slug, status: ev.status, staff_pin: ev.staffPin, config: JSON.stringify(config) });
+  evUpdate({ id: ev.id, slug: ev.slug, status: ev.status, staff_pin: ev.staffPin, config: JSON.stringify(config) });
   const fresh = eventById(ev.id);
   raffleChanged(fresh);
   res.json({ ...raffleState(fresh), pin: fresh.config.raffle.pin, slug: fresh.slug, checkin: fresh.config.checkin.enabled });
@@ -1342,9 +1441,9 @@ const guestQ = {
 };
 // The guest list is an add-on: always available for the platform administrator's own events (no client),
 // and for a client's events only when the platform administrator switched it on for that client.
-const guestListAllowed = (ev) => !ev.clientId || Boolean((clientQ.byId.get(ev.clientId) || {}).guest_list);
+const guestListAllowed = (ev) => Boolean(ev.plan.features.guestList);
 const guestListOn = (ev) => Boolean(ev.config.guestList && ev.config.guestList.enabled) && guestListAllowed(ev);
-const guestFeature = (req, res, next) => (guestListAllowed(req.ev) ? next() : res.status(403).json({ message: 'The guest list isn’t available for this client. The platform administrator can switch it on.' }));
+const guestFeature = (req, res, next) => (guestListAllowed(req.ev) ? next() : planBlocked(res, 'guestList', req.ev.plan));
 const fmtYears = (t) => (t == null ? '' : String(Math.round(t * 10) / 10));
 // One ready-made sentence for the email ({raffle_note}): the tickets, or why there are none.
 function raffleNote(ev, g, n) {
@@ -1461,7 +1560,7 @@ function guestListOut(ev) {
     raffle: { enabled: ev.config.raffle.enabled, entries: ev.config.raffle.entries },
   };
 }
-const saveConfig = (ev, config) => { evQ.update.run({ id: ev.id, slug: ev.slug, status: ev.status, staff_pin: ev.staffPin, config: JSON.stringify(config) }); return eventById(ev.id); };
+const saveConfig = (ev, config) => { evUpdate({ id: ev.id, slug: ev.slug, status: ev.status, staff_pin: ev.staffPin, config: JSON.stringify(config) }); return eventById(ev.id); };
 
 app.get('/api/admin/events/:id/guests', ...evOwner$, guestFeature, (req, res) => res.json(guestListOut(req.ev)));
 app.put('/api/admin/events/:id/guests/settings', ...evOwner$, guestFeature, (req, res) => {
@@ -1808,7 +1907,8 @@ const canDownload = (req, res, next) => {
   if (!req.auth.canExport) return res.status(403).send('Downloading the attendee list is not enabled for this account.');
   next();
 };
-app.get('/api/admin/events/:id/report.xlsx', adminKeyLimiter, canDownload, withEvent, async (req, res, next) => {
+const reportFeature = (req, res, next) => (req.ev.plan.features.report ? next() : planBlocked(res, 'report', req.ev.plan));
+app.get('/api/admin/events/:id/report.xlsx', adminKeyLimiter, canDownload, withEvent, reportFeature, async (req, res, next) => {
   try {
     const buf = await buildWorkbook(req.ev, q.all.all(req.ev.id));
     res.set({
@@ -1819,7 +1919,7 @@ app.get('/api/admin/events/:id/report.xlsx', adminKeyLimiter, canDownload, withE
   } catch (err) { next(err); }
 });
 
-app.get('/api/admin/events/:id/registrations.csv', adminKeyLimiter, canDownload, withEvent, (req, res) => {
+app.get('/api/admin/events/:id/registrations.csv', adminKeyLimiter, canDownload, withEvent, reportFeature, (req, res) => {
   res.set({
     'Content-Type': 'text/csv; charset=utf-8',
     'Content-Disposition': `attachment; filename="${fileSlug(req.ev)}-registrations-${new Date().toISOString().slice(0, 10)}.csv"`,
@@ -1844,7 +1944,7 @@ const BUILTIN_DIMS = ['company', 'designation', 'emailDomain', 'status', 'regDay
 app.get('/api/admin/events/:id/charts', ...ev$, (req, res) => res.json(chartQ.list.all(req.ev.id)));
 // Charts can be added and removed by the administrator and by client users allowed to (per user, on the Users page).
 const chartEditor = (req, res, next) => (req.auth.canCharts ? next() : res.status(403).json({ message: 'Your account can view charts but not change them. Ask the event administrator.' }));
-app.post('/api/admin/events/:id/charts', ...ev$, chartEditor, (req, res) => {
+app.post('/api/admin/events/:id/charts', ...ev$, chartEditor, (req, res, next) => (req.ev.plan.features.charts ? next() : planBlocked(res, 'charts', req.ev.plan)), (req, res) => {
   const b = req.body || {};
   const c = { event_id: req.ev.id, title: String(b.title || '').replace(/\s+/g, ' ').trim().slice(0, 80), dimension: b.dimension, metric: b.metric, chart_type: b.chartType, filter: b.filter || 'all' };
   if (!BUILTIN_DIMS.includes(c.dimension) && !/^f:[a-z0-9_]{1,48}(@(region|province|city))?$/.test(String(c.dimension))) return res.status(422).json({ message: 'Choose a valid dimension.' });
@@ -2000,6 +2100,9 @@ app.get('/checkin', (req, res) => {
   res.sendFile(path.join(PUBLIC_DIR, 'home.html'));
 });
 app.use(express.static(PUBLIC_DIR, { extensions: ['html'], index: false }));
+
+// The platform admin page (/platform) and self sign-up (/signup).
+platform.install({ app, db, EG, getAuth, clientQ, planOf, hashPassword, PUBLIC_DIR, path, crypto, rateLimit });
 
 app.get('/:slug', (req, res, next) => {
   const slug = req.params.slug.toLowerCase();

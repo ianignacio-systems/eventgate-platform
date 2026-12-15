@@ -162,6 +162,12 @@
     try { sessionStorage.setItem('eg_signed_in_tab', '1'); } catch {}
     me = user;
     if (me.mustChange) return showChangePassword(me);
+    if (me.role === 'platform') { location.href = '/platform'; return; } // Jupiter staff
+    // A client whose trial, pass or payment needs attention sees why (and that check-in keeps working).
+    const bill = me.billing;
+    if (bill && bill.message) { $('billBanner').innerHTML = `<b>${esc(bill.label)}.</b> ${esc(bill.message)}`; $('billBanner').hidden = false; }
+    else if (bill && bill.status === 'trial') { $('billBanner').className = 'notice info'; $('billBanner').innerHTML = `<b>${esc(bill.label)}.</b> Your trial includes every feature with up to 30 test guests. Contact Jupiter Systems to choose an event pass or a plan.`; $('billBanner').hidden = false; }
+    else $('billBanner').hidden = true;
     $('pwView').hidden = true;
     document.documentElement.dataset.role = me.role;
     document.documentElement.dataset.charts = me.canCharts ? 'yes' : 'no';
@@ -170,6 +176,7 @@
     $('whoRole').textContent = ROLE_LABEL[me.role] || 'Viewer';
     $('whoRole').title = me.clientName || '';
     $('whoName').textContent = me.clientName ? `${me.name} (${me.clientName})` : me.name;
+    $('whoAvatar').textContent = (me.name || '?').trim().charAt(0).toUpperCase();
     $('myPw').hidden = isOwner();
     document.querySelectorAll('[data-owner]').forEach((el) => { el.hidden = !isOwner(); });
     document.querySelectorAll('[data-editor]').forEach((el) => { el.hidden = !canEdit(); });
@@ -202,6 +209,8 @@
     if (parts[0] === 'clients' && isOwner()) return showClients();
     return showEvents();
   }
+  // The top bar says where you are.
+  const crumb = (html) => { $('crumb').innerHTML = html; };
   const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 
   // ------------------------------------------------------------ events list
@@ -210,10 +219,24 @@
   async function showEvents() {
     $('vEvents').hidden = false;
     document.querySelector('[data-nav="events"]').setAttribute('aria-current', 'page');
-    document.title = 'Events · Event admin';
+    document.title = 'Events · EventGate System';
+    crumb('Events');
     try { await loadEvents(); } catch { return; }
     if (!canEdit() && events.length === 1 && !sessionStorage.getItem('sawList')) { sessionStorage.setItem('sawList', '1'); return go(`#/e/${events[0].id}`); }
     $('evKicker').textContent = isOwner() ? 'All events' : me.role === 'manager' ? me.clientName : 'Your events';
+    // A client administrator sees their plan and how much of it is used.
+    if (me.role === 'manager' && me.plan) {
+      const p = me.plan, active = events.filter((e) => e.status !== 'archived').length;
+      const off = Object.entries(p.features).filter(([k, v]) => !v && k !== 'whiteLabel').map(([k]) => EG.FEATURES[k].split(' (')[0]);
+      const over = p.limits.events && active > p.limits.events;
+      const pct = p.limits.events ? Math.min(100, Math.round((active / p.limits.events) * 100)) : 0;
+      $('planLine').innerHTML = `<b>${esc(p.label)} plan</b><br>${nf.format(active)}${p.limits.events ? ` of ${nf.format(p.limits.events)}` : ''} active ${active === 1 && !p.limits.events ? 'event' : 'events'}`
+        + `${p.limits.events ? `<div class="meter"><span style="width:${pct}%"></span></div>` : ''}`
+        + `${p.limits.registrations ? `<div style="margin-top:8px">Up to ${nf.format(p.limits.registrations)} guests per event</div>` : ''}`
+        + `${over ? '<div style="margin-top:6px;color:var(--error)">Archive events to get below the limit before creating new ones.</div>' : ''}`
+        + `${off.length ? `<div style="margin-top:6px">Not included: ${esc(off.join(', '))}. Contact us to upgrade.</div>` : ''}`;
+      $('planLine').hidden = false;
+    } else $('planLine').hidden = true;
     if (isOwner()) {
       try { clients = await api('/api/admin/clients'); } catch {}
       $('clientFilter').innerHTML = `<option value="">All clients</option><option value="none">Jupiter (no client)</option>` + clients.map((c) => `<option value="${c.id}"${String(c.id) === evClient ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
@@ -321,7 +344,8 @@
   async function showUsers() {
     $('vUsers').hidden = false;
     document.querySelector('[data-nav="users"]').setAttribute('aria-current', 'page');
-    document.title = 'Accounts · Event admin';
+    document.title = 'Accounts · EventGate System';
+    crumb('Accounts');
     try {
       await loadEvents();
       users = await api('/api/admin/users');
@@ -442,15 +466,32 @@
   async function showClients() {
     $('vClients').hidden = false;
     document.querySelector('[data-nav="clients"]').setAttribute('aria-current', 'page');
-    document.title = 'Clients · Event admin';
+    document.title = 'Clients · EventGate System';
+    crumb('Clients');
     try { clients = await api('/api/admin/clients'); } catch { return; }
     renderClients();
   }
+  // ---- plans
+  const lim = (v) => (v == null ? 'no limit' : nf.format(v));
+  function planExtras(c) {
+    const own = [...Object.keys(c.ownLimits || {}).map((k) => `${EG.PLAN_LIMITS[k]}: ${lim(c.ownLimits[k])}`),
+      ...Object.entries(c.ownFeatures || {}).map(([k, v]) => `${EG.FEATURES[k].split(' (')[0]} ${v ? 'on' : 'off'}`)];
+    return own.length ? `<span class="small">Special: ${esc(own.join(' · '))}</span>` : '';
+  }
+  const planOptions = (sel) => EG.PLAN_ORDER.map((k) => [k, EG.PLANS[k]]).map(([k, p]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${esc(p.label)}</option>`).join('');
+  const per = (v, one, many) => (v == null ? `no limit on ${many}` : `${nf.format(v)} ${v === 1 ? one : many}`);
+  const planHelp = (k) => { const p = EG.PLANS[k]; return `${per(p.limits.events, 'active event', 'active events')} · ${per(p.limits.registrations, 'registration', 'registrations')} per event · ${per(p.limits.accounts, 'account', 'accounts')}`; };
+  if ($('cPlan')) {
+    $('cPlan').innerHTML = planOptions('basic');
+    $('cPlanHelp').textContent = planHelp('basic');
+    $('cPlan').addEventListener('change', () => { $('cPlanHelp').textContent = planHelp($('cPlan').value); });
+  }
   function renderClients() {
     $('clientRows').innerHTML = clients.length ? clients.map((c) => `<tr data-id="${c.id}">
-      <td><b>${esc(c.name)}</b>${c.contact ? `<span class="small">${esc(c.contact)}</span>` : ''}${c.guestList ? '<span class="small">Add-on: Guest list</span>' : ''}</td>
-      <td class="num">${nf.format(c.activeEvents)} active${c.maxEvents ? ` of ${nf.format(c.maxEvents)} allowed` : ''}<span class="small">${nf.format(c.events)} in total</span></td>
-      <td class="num">${nf.format(c.users)}<span class="small">${plural(c.managers, 'client admin', 'client admins')}</span></td>
+      <td><b>${esc(c.name)}</b>${c.contact ? `<span class="small">${esc(c.contact)}</span>` : ''}</td>
+      <td><b>${esc(c.planLabel)}</b>${planExtras(c)}<span class="small">${nf.format(c.usage.registrationsThisMonth)} registrations this month</span></td>
+      <td class="num">${nf.format(c.activeEvents)} active${c.limits.events ? ` of ${nf.format(c.limits.events)}` : ''}<span class="small">${nf.format(c.events)} in total${c.limits.registrations && c.usage.biggestEvent >= c.limits.registrations * 0.8 ? ` · biggest event ${nf.format(c.usage.biggestEvent)} of ${nf.format(c.limits.registrations)}` : ''}</span></td>
+      <td class="num">${nf.format(c.users)}${c.limits.accounts ? ` of ${nf.format(c.limits.accounts)}` : ''}<span class="small">${plural(c.managers, 'client admin', 'client admins')}</span></td>
       <td>${c.active ? `<span class="badge in">${ICON.check}Active</span>` : '<span class="badge off">Turned off</span>'}</td>
       <td><div class="row-actions">
         <button class="btn btn-quiet btn-sm" type="button" data-act="events">Events</button>
@@ -459,15 +500,16 @@
         <button class="btn btn-quiet btn-sm" type="button" data-act="active">${c.active ? 'Turn off' : 'Turn on'}</button>
         ${c.events || c.users ? '' : '<button class="btn btn-quiet btn-sm btn-danger-text" type="button" data-act="delete">Delete</button>'}
       </div></td></tr>`).join('')
-      : '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:28px">No clients yet. Add your first one above.</td></tr>';
+      : '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:28px">No clients yet. Add your first one above.</td></tr>';
   }
   const reloadClients = async () => { clients = await api('/api/admin/clients'); renderClients(); };
   $('clientForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('cErr').textContent = '';
     try {
-      await post('/api/admin/clients', { name: $('cName').value.trim(), contact: $('cContact').value.trim(), maxEvents: $('cMax').value.trim() || null });
+      await post('/api/admin/clients', { name: $('cName').value.trim(), contact: $('cContact').value.trim(), plan: $('cPlan').value });
       $('clientForm').reset();
+      $('cPlan').value = 'basic'; $('cPlanHelp').textContent = planHelp('basic');
       reloadClients();
     } catch (err) { if (err.message !== 'signed out') $('cErr').textContent = err.message; }
   });
@@ -483,16 +525,26 @@
       go('#/users');
       setTimeout(() => { $('uRole').value = 'manager'; $('uClient').value = String(c.id); syncUserForm(); $('uName').focus(); }, 300);
     } else if (act === 'edit') {
+      const ownL = c.ownLimits || {}, ownF = c.ownFeatures || {};
       openDialog({
-        title: `Edit ${c.name}`,
+        title: `Edit ${c.name}`, wide: true,
+        body: '<p class="sub" style="margin:0 0 12px">Special limits and features replace the plan’s for this client only (for a special deal). Leave them blank or on “Plan’s” to follow the plan.</p>',
         fields: [
           { id: 'name', label: 'Client name', value: c.name, maxlength: 100 },
           { id: 'contact', label: 'Contact (optional)', value: c.contact, maxlength: 200 },
-          { id: 'max', label: 'Active event limit (optional)', value: c.maxEvents ? String(c.maxEvents) : '', help: 'Events that aren’t archived. Leave blank for no limit. Existing events aren’t affected.' },
-          { id: 'guests', label: 'Guest list add-on', type: 'select', value: c.guestList ? '1' : '0', options: [['0', 'Off'], ['1', 'On']], help: 'Adds a Guest list tab to this client’s events: only people on an uploaded list can register, with raffle tickets from tenure.' },
+          { id: 'plan', label: 'Plan', type: 'select', value: c.plan, options: EG.PLAN_ORDER.map((k) => [k, EG.PLANS[k]]).map(([k, p]) => [k, `${p.label}: ${planHelp(k)}`]) },
+          ...Object.entries(EG.PLAN_LIMITS).map(([k, label]) => ({ id: `l_${k}`, label: `${label} (special)`, value: ownL[k] === undefined ? '' : ownL[k] === null ? 'none' : String(ownL[k]), help: 'A number, “none” for no limit, or blank for the plan’s.' })),
+          ...Object.entries(EG.FEATURES).map(([k, label]) => ({ id: `f_${k}`, label: label.split(' (')[0], type: 'select', value: ownF[k] === true ? 'on' : ownF[k] === false ? 'off' : '', options: [['', 'Plan’s'], ['on', 'On for this client'], ['off', 'Off for this client']] })),
         ],
         okLabel: 'Save',
-        run: async (v) => { await patch({ name: v.name, contact: v.contact, maxEvents: v.max.trim() || null, guestList: v.guests === '1' }); await reloadClients(); },
+        run: async (v) => {
+          await patch({
+            name: v.name, contact: v.contact, plan: v.plan,
+            ownLimits: Object.fromEntries(Object.keys(EG.PLAN_LIMITS).map((k) => [k, v[`l_${k}`].trim().toLowerCase()])),
+            ownFeatures: Object.fromEntries(Object.keys(EG.FEATURES).map((k) => [k, v[`f_${k}`] === 'on' ? true : v[`f_${k}`] === 'off' ? false : null])),
+          });
+          await reloadClients();
+        },
       });
     } else if (act === 'active') {
       if (!c.active) return patch({ active: true }).then(reloadClients).catch((err) => alert(err.message));
@@ -605,7 +657,9 @@
     $('evTitle').textContent = cur.config.details.name;
     $('evStatus').textContent = STATUS_LABEL[cur.status];
     $('evStatus').className = `chip ${cur.status}`;
-    document.title = `${cur.config.details.name} · Event admin`;
+    document.title = `${cur.config.details.name} · EventGate System`;
+    document.querySelector('[data-nav="events"]').setAttribute('aria-current', 'page');
+    crumb(`<span style="color:var(--muted);font-weight:500">Events ›</span> ${esc(cur.config.details.name)}`);
     // Quick actions for the event, shown as buttons under its name.
     const I = {
       page: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
@@ -619,11 +673,13 @@
     $('shareBtn').addEventListener('click', openShare);
     $('backLink').hidden = !canEdit() && events.length <= 1;
     document.querySelectorAll('#evTabs a').forEach((a) => {
-      if (a.dataset.tab === 'guests') a.hidden = !cur.guestListAllowed; // an add-on, switched on per client
+      if (a.dataset.tab === 'guests') a.hidden = !cur.guestListAllowed; // included in some plans only
+      if (a.dataset.tab === 'raffle') a.hidden = !(cur.plan && cur.plan.features.raffle);
       a.href = `#/e/${cur.id}${a.dataset.tab === 'dash' ? '' : `/${a.dataset.tab}`}`;
       if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    $('csvBtn').hidden = !me.canExport;
+    $('csvBtn').hidden = !me.canExport || !(cur.plan && cur.plan.features.report);
+    document.documentElement.dataset.charts = me.canCharts && cur.plan && cur.plan.features.charts ? 'yes' : 'no';
     $('csvBtn').href = `/api/admin/events/${cur.id}/report.xlsx`;
     $('archTitle').textContent = cur.status === 'archived' ? 'Restore from archive' : 'Archive event';
     $('archText').textContent = cur.status === 'archived'
@@ -645,7 +701,7 @@
       catch (err) { if (err.message !== 'signed out') { $('vEvent').hidden = true; $('vEvents').hidden = false; $('evGrid').innerHTML = `<p class="empty" style="grid-column:1/-1">${esc(err.message)}</p>`; } return; }
       if (window.Analysis) window.Analysis.setEvent(cur);
     }
-    if (tab === 'guests' && !cur.guestListAllowed) tab = 'dash';
+    if ((tab === 'guests' && !cur.guestListAllowed) || (tab === 'raffle' && !(cur.plan && cur.plan.features.raffle))) tab = 'dash';
     renderEventHead();
     $('tDash').hidden = tab !== 'dash';
     $('tData').hidden = tab !== 'data';

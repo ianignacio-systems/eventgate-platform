@@ -1,0 +1,139 @@
+/* EventGate System: the shared look (light, Jupiter red), loaded last on every page.
+   html[data-app] says which page this is: admin, platform, public (registration), checkin.
+   One control height everywhere: 44px (52px on the check-in tablet). */
+
+/* ---------- colours: always the light scheme, also when the device is in dark mode ---------- */
+:root:root:root {
+  --bg: #F5F6F8; --surface: #FFFFFF; --surface-2: #F5F6F8; --ink: #16181D; --muted: #5C6270; --faint: #8A909C;
+  --line: #E4E6EB; --line-strong: #D5D8DF; --grid: #ECEEF2;
+  --cobalt: #E00000; --on-cobalt: #FFFFFF; --series: #E00000; --track: #F8D0D0;
+  --red-soft: #FDECEC; --red-ink: #B80000;
+  --ok: #166534; --ok-bg: #E7F6EC; --warn: #8A4F00; --warn-bg: #FFF6E5; --error: #A3141B; --error-bg: #FDF0F0;
+  --info: #2A5DA8; --info-bg: #E9F0FA;
+  --ctl: 44px; --radius: 10px; --header-h: 72px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:root:root {
+    --bg: #F5F6F8; --surface: #FFFFFF; --surface-2: #F5F6F8; --ink: #16181D; --muted: #5C6270; --faint: #8A909C;
+    --line: #E4E6EB; --grid: #ECEEF2; --cobalt: #E00000; --on-cobalt: #FFFFFF; --series: #E00000; --track: #F8D0D0;
+    --ok: #166534; --ok-bg: #E7F6EC; --warn: #8A4F00; --warn-bg: #FFF6E5; --error: #A3141B; --info: #2A5DA8; --info-bg: #E9F0FA;
+    color-scheme: light;
+  }
+}
+:root:root:root[data-app="checkin"] { --ctl: 52px; }
+
+/* ---------- type: Inter on staff pages (the registration page keeps the event's own fonts) ---------- */
+html[data-app="admin"], html[data-app="platform"], html[data-app="checkin"] {
+  --display: "Inter", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+}
+html[data-app] body { -webkit-font-smoothing: antialiased; }
+html[data-app="admin"] body, html[data-app="platform"] body { font-size: 14.5px; background: var(--bg); color: var(--ink); }
+
+/* ---------- controls: one height ---------- */
+html[data-app] .btn, html[data-app] .btn-sm, html[data-app] button.btn,
+html[data-app] input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]),
+html[data-app] select {
+  min-height: var(--ctl); box-sizing: border-box;
+}
+html[data-app] .btn, html[data-app] .btn-sm { border-radius: var(--radius); padding-block: 0; }
+html[data-app] .btn-sm { padding-inline: .85rem; font-size: .86rem; }
+html[data-app] input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]), html[data-app] select, html[data-app] textarea {
+  border-radius: var(--radius); border-width: 1px; border-color: var(--line-strong);
+}
+html[data-app] input:focus-visible, html[data-app] select:focus-visible, html[data-app] textarea:focus-visible {
+  outline: none; border-color: var(--cobalt); box-shadow: 0 0 0 3px var(--red-soft);
+}
+html[data-app] .btn-primary { background: var(--cobalt); color: #FFFFFF; }
+html[data-app] .btn-primary:hover { background: #C80000; }
+html[data-app] .btn-quiet { background: var(--surface); border: 1px solid var(--line-strong); color: var(--ink); }
+html[data-app] .btn-quiet:hover { border-color: var(--muted); }
+html[data-app] input[type="checkbox"], html[data-app] input[type="radio"] { accent-color: var(--cobalt); }
+
+/* ---------- admin and platform: side menu + frozen top bar ---------- */
+.app { display: flex; min-height: 100vh; align-items: stretch; background: linear-gradient(to right, var(--surface) 248px, var(--bg) 248px); }
+@media (max-width: 900px) { .app { background: var(--bg); } }
+.side {
+  flex: none; width: 248px; background: var(--surface); border-right: 1px solid var(--line);
+  position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 20px 14px; display: flex; flex-direction: column; gap: 4px;
+}
+.lockup { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 6px 4px 20px; margin-bottom: 8px; border-bottom: 1px solid var(--grid); text-decoration: none; color: var(--ink); }
+.lockup img { width: 176px; height: auto; display: block; }
+.lockup .name { display: flex; align-items: center; gap: 10px; width: 100%; font: 700 11px/1 var(--body); letter-spacing: .24em; color: var(--ink); white-space: nowrap; }
+.lockup .name::before, .lockup .name::after { content: ""; flex: 1; height: 1px; background: var(--cobalt); }
+.lockup .tag { padding: 4px 12px; border-radius: 99px; background: var(--red-soft); color: var(--red-ink); font: 700 11px/1.4 var(--body); letter-spacing: .14em; }
+.sidenav { display: flex; flex-direction: column; gap: 2px; }
+.sidenav a { display: flex; align-items: center; gap: 10px; min-height: var(--ctl); padding: 0 12px; border-radius: var(--radius); color: #3A3F4B; text-decoration: none; font-weight: 500; }
+.sidenav a svg { width: 18px; height: 18px; flex: none; }
+.sidenav a:hover { background: var(--surface-2); color: var(--ink); }
+.sidenav a[aria-current="page"] { background: var(--red-soft); color: var(--red-ink); font-weight: 600; box-shadow: none; }
+.side-foot { margin-top: auto; padding: 12px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; color: var(--muted); }
+.side-foot b { color: var(--ink); }
+.meter { height: 6px; background: var(--line); border-radius: 99px; margin-top: 8px; overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--cobalt); border-radius: 99px; }
+.app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.app-main > .topbar {
+  position: sticky; top: 0; z-index: 30; min-height: var(--header-h); margin: 0; padding: 14px 32px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: var(--surface); border-bottom: 1px solid var(--line);
+  box-shadow: none; clip-path: none;
+}
+.app-main > .topbar .crumb { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 600; }
+.app-main > .topbar .crumb .back { min-height: var(--ctl); }
+.app-main > .topbar .actions { margin-left: auto; }
+.avatar { width: var(--ctl); height: var(--ctl); border-radius: 50%; background: var(--ink); color: #FFFFFF; display: grid; place-items: center; font-weight: 700; flex: none; }
+.app-main > .wrap { width: 100%; max-width: 1240px; margin: 0; padding: 28px 32px 56px; box-sizing: border-box; }
+/* Event tabs freeze under the top bar. */
+.app-main #evTabs { position: sticky; top: var(--topbar-h, 72px); z-index: 25; background: var(--bg); box-shadow: none; clip-path: none; margin: 0 -32px 24px; padding: 0 32px; }
+@media (max-width: 900px) { .app-main #evTabs { margin-inline: -16px; padding-inline: 16px; } }
+.app-main .tabs a[aria-selected="true"], .app-main .tabs a[aria-current="page"] { color: var(--red-ink); border-bottom-color: var(--cobalt); }
+@media (max-width: 900px) {
+  .app { flex-direction: column; }
+  .side { position: static; width: auto; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .lockup { flex-direction: row; padding: 0; margin: 0 8px 0 0; border: 0; }
+  .lockup img { width: 110px; }
+  .lockup .name::before, .lockup .name::after { display: none; }
+  .sidenav { flex-direction: row; flex-wrap: wrap; }
+  .side-foot { display: none; }
+  .app-main > .topbar { padding: 10px 16px; }
+  .app-main > .wrap { padding: 20px 16px 48px; }
+}
+
+/* ---------- cards, tables, chips: light and flat ---------- */
+html[data-app="admin"] .card, html[data-app="platform"] .card, html[data-app="admin"] .tile, html[data-app="platform"] .tile {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+}
+html[data-app] table th { color: var(--muted); }
+html[data-app] .chip.open { background: var(--ok-bg); color: var(--ok); }
+
+/* ---------- sign-in pages ---------- */
+html[data-app] .login form { border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 12px 32px rgba(22, 24, 29, .06); padding: 32px; gap: 12px; }
+html[data-app] .login .lockup { border: 0; padding: 0 0 8px; margin: 0; }
+html[data-app] .login .lockup img { width: 200px; }
+html[data-app] .login h1 { font-size: 1.4rem; text-align: center; }
+html[data-app] .login p { text-align: center; }
+html[data-app] .login label { text-align: left; }
+html[data-app] .login .btn { width: 100%; }
+
+/* ---------- check-in tablet: frozen header ---------- */
+html[data-app="checkin"] .egbar {
+  position: sticky; top: 0; z-index: 30; min-height: var(--header-h); display: flex; align-items: center; gap: 14px;
+  padding: 10px 20px; background: #FFFFFF; border-bottom: 1px solid var(--line);
+}
+.egbar .mini { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.egbar .mini img { height: 36px; width: auto; display: block; }
+.egbar .mini span { font: 700 9px/1 var(--body); letter-spacing: .1em; color: var(--red-ink); white-space: nowrap; }
+.egbar .divider { width: 1px; height: 36px; background: var(--line); }
+.egbar .ttl { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.egbar .ttl b { font: 800 17px/1.2 var(--display); }
+.egbar .ttl .evname { margin: 0; font-size: 13px; font-weight: 500; color: var(--muted); }
+.egbar .count { margin-left: auto; font-size: 14px; color: var(--muted); }
+.egbar .count b { font-size: 18px; color: var(--ink); }
+html[data-app="checkin"] .wrap { padding-top: 24px; }
+html[data-app="checkin"] .btn { border-radius: 12px; }
+
+/* ---------- registration page: thin brand band, the form in a white card ---------- */
+html[data-app="public"] body { border-top: 6px solid var(--primary, #E00000); }
+html[data-app="public"] #form { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: clamp(18px, 3vw, 30px); box-shadow: 0 12px 32px rgba(22, 24, 29, .05); }
+html[data-app="public"] .powered .egname { font: 700 10px/1 "Inter", system-ui, sans-serif; letter-spacing: .2em; color: var(--ink); }
+html[data-app="checkin"] button { min-height: var(--ctl); }
